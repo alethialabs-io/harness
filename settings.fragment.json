@@ -1,0 +1,48 @@
+{
+  "_doc": "Merged into <app>/.claude/settings.local.json by install.sh (never replacing it). @HARNESS@ becomes $CLAUDE_PROJECT_DIR/../harness when this clone sits beside the app, else this clone's absolute path. Keys starting with _ are not written.",
+  "permissions": {
+    "allow": [
+      "Bash(pnpm env:status:*)",
+      "Bash(pnpm spend:status:*)",
+      "Bash(pnpm backups:ls:*)",
+      "Bash(pnpm wt:who:*)",
+      "Bash(pnpm compose:ps:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/guard-compose.sh\"", "statusMessage": "Checking compose guard (harness)" },
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/guard-worktree.sh\"", "statusMessage": "Checking worktree guard (harness)" },
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/guard-runtime.sh\"", "statusMessage": "Checking runtime guard (harness)" },
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/guard-merge.sh\"", "statusMessage": "Checking merge target (harness)" },
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/guard-spend.sh\"", "statusMessage": "Checking spend ledger (harness)" },
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/guard-destroy.sh\"", "timeout": 600, "statusMessage": "Checking deletion guard, backs up first (harness)" }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|EnterWorktree",
+        "hooks": [
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/guard-worktree.sh\"", "statusMessage": "Checking worktree ownership (harness)" }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/session-runtime.sh\"", "statusMessage": "Runtime status (harness)" },
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/session-cleanup.sh\"", "async": true, "timeout": 900, "statusMessage": "Sweeping worktrees and branches (harness)" }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"@HARNESS@/hooks/session-cleanup.sh\" --quick", "async": true, "timeout": 330, "statusMessage": "Sweeping landed worktrees (harness)" }
+        ]
+      }
+    ]
+  }
+}

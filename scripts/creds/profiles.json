@@ -1,0 +1,63 @@
+{
+  "$comment": "Credential profiles for scripts/creds.py. NAMES ONLY — never a value. A keychain profile's values live in the macOS login Keychain under service 'alethia-creds', account '<profile>/<VAR>', stored with `pnpm creds --set <profile>` (the maintainer types it; input is not echoed). An aws-secret profile reads a JSON secret through the aws CLI's own credentials. Add a machine-local profile in ~/.alethia/creds-profiles.json (same shape); it overrides a repo profile of the same name.",
+  "profiles": {
+    "cloudflare": {
+      "source": "keychain",
+      "vars": ["CLOUDFLARE_API_TOKEN"],
+      "description": "Cloudflare API token (DNS, Workers, status page)."
+    },
+    "license-signing": {
+      "source": "keychain",
+      "vars": ["ALETHIA_LICENSE_SIGNING_KEY"],
+      "description": "Alethia licence signing key: base64 of the ed25519 PKCS8 PEM. Maintainer-held; created by ee/scripts/generate-license-keypair.mjs, used only by ee/scripts/issue-license.ts."
+    },
+    "stripe-test": {
+      "source": "keychain",
+      "vars": ["STRIPE_API_KEY"],
+      "description": "Stripe TEST-mode secret key."
+    },
+    "stripe-live": {
+      "source": "keychain",
+      "vars": ["STRIPE_API_KEY"],
+      "description": "Stripe LIVE-mode secret key. Real money: only on an explicit maintainer instruction."
+    },
+    "paddle-sandbox": {
+      "source": "keychain",
+      "vars": ["PADDLE_API_KEY"],
+      "description": "Paddle SANDBOX API key (pdl_sdbx_apikey_…)."
+    },
+    "paddle-live": {
+      "source": "keychain",
+      "vars": ["PADDLE_API_KEY"],
+      "description": "Paddle LIVE API key (pdl_live_apikey_…). Real money: only on an explicit maintainer instruction."
+    },
+    "vercel": {
+      "source": "keychain",
+      "vars": ["VERCEL_TOKEN"],
+      "description": "Vercel API token."
+    },
+    "github-admin": {
+      "source": "keychain",
+      "vars": ["GH_TOKEN"],
+      "description": "A GitHub token with admin scopes beyond the gh CLI's own login (rulesets, org settings)."
+    },
+    "platform-alert-paging": {
+      "source": "keychain",
+      "vars": ["ALETHIA_PAGING_CHANNEL_SECRET"],
+      "description": "The platform paging channel's destination for scripts/ops/platform-alert-paging.ts: a webhook/Slack/Teams/... URL, or a PagerDuty routing key. Not needed for an email channel."
+    },
+    "tofu-sandbox": {
+      "source": "keychain",
+      "vars": ["TF_VAR_hcloud_token", "TF_VAR_cloudflare_api_token"],
+      "description": "Inputs for infra/sandbox when its local tfvars file is absent."
+    },
+    "prod-env": {
+      "source": "aws-secret",
+      "asm_path": "alethia/prod/env",
+      "region": "eu-central-1",
+      "aws_profile": "alethia-sso",
+      "keys": "*",
+      "description": "Every key of the production app secret (AWS Secrets Manager), as env vars."
+    }
+  }
+}

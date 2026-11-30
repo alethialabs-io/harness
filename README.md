@@ -25,3 +25,46 @@ It is cloned **beside** the app checkout, at `../harness` relative to it. The pu
 Bootstrap (R0/R1 of #7975). The in-tree copies in the public repo stay authoritative until
 `install.sh` has been run and probed on the maintainer's machine (R2). Until then, nothing here is
 loaded by any session.
+
+## What is here
+
+| Path | What it is | Source in the app (copied at `60b0f8ff2`, with history) |
+|---|---|---|
+| `hooks/` | guard-spend, guard-destroy, guard-merge, guard-worktree, guard-runtime, guard-compose, session-runtime, session-cleanup, `lib/cmdline.sh` | `.claude/hooks/` |
+| `skills/box/` | running the app on the sandbox box (renamed from `dev`) | `.claude/skills/dev/` |
+| `skills/console-prod-qa/`, `skills/foundry/`, `skills/decompose/` | maintainer-only skills | `.claude/skills/` |
+| `COORDINATION.md` | the board protocol | `.claude/COORDINATION.md` |
+| `PROGRAMME.md` | the MVP programme ledger | `PROGRAMME.md` |
+| `scripts/` | credential broker, board machinery, programme rollup, backups list | `scripts/` |
+| `CLAUDE.ops.md` | the private half of the app's `CLAUDE.md` (draft, R3) | new |
+| `settings.fragment.json`, `install.sh` | how a session loads all of the above (R1) | new |
+
+The hooks and scripts carry the minimum change to work from here: a hook finds the app through
+`ALETHIA_APP_DIR`, else `$CLAUDE_PROJECT_DIR`, else `../app` beside this clone (`app_root` in
+`hooks/lib/cmdline.sh`), and its own scripts at `hooks/../scripts/`. The board scripts default
+`GH_REPO` to the public repo, because `gh` would otherwise resolve this clone's remote.
+
+## Install (R2 — on the maintainer's machine, not yet done)
+
+```
+./install.sh --dry-run      # print every change, make none
+./install.sh                # merge settings, link skills, write CLAUDE.local.md
+./install.sh --uninstall    # remove exactly what install added
+./install.sh --self-test    # scratch checkouts in a tmpdir only
+```
+
+`install.sh` writes only untracked paths in the app: it merges `settings.fragment.json` into
+`.claude/settings.local.json` (backed up first to `~/.alethia/backups/harness-install/`), links
+`.claude/skills/<name>` and `.agents/skills/<name>` for the private skills (skipping any the app
+still carries in-tree), writes `CLAUDE.local.md` = `@../harness/CLAUDE.ops.md`, and lists those in
+`.git/info/exclude`. Until the public deletion PRs land, the in-tree hooks stay registered too, so
+each guard runs twice; that is harmless.
+
+After installing, probe each guard once (one refusal per guard), and check which of
+`CLAUDE.local.md` / `~/.claude/CLAUDE.md` actually loads `CLAUDE.ops.md` in a session.
+
+## CI
+
+`.github/workflows/ci.yml` checks out `alethialabs-io/alethialabs@dev` beside this repo and runs
+every self-test and mutation test with `ALETHIA_APP_DIR` pointing at it — on PRs, pushes to
+`main`, nightly, and on `repository_dispatch` (`app-workflows-changed`).

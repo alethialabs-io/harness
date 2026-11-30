@@ -1,0 +1,2 @@
+# Written by install.sh: what it added to the app checkout, so --uninstall removes exactly that.
+/.install-state.json
