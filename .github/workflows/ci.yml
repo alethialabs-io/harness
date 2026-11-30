@@ -165,3 +165,22 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: harness
         run: bash hooks/guard-merge.sh --mutation-test
+
+  # The single required check: the main ruleset and Mergify's merge condition both name it, so adding
+  # a job to `needs:` makes it required without touching either.
+  required:
+    name: CI required
+    if: ${{ always() }}
+    needs: [selftest, mutation]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for r in $RESULTS; do
+            if [ "$r" != "success" ]; then
+              echo "::error::a required job concluded '$r'"
+              exit 1
+            fi
+          done
