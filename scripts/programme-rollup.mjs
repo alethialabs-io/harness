@@ -72,9 +72,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { validateReaperResult } from "./e2e/reaper-result.mjs";
-import { validateBackupStatus, runSelfTest as backupStatusSelfTest } from "./backup-status-result.mjs";
-import { validateSmokeSummary, SMOKE_HOST_CHECKS, runSelfTest as smokeSummarySelfTest } from "./post-deploy-smoke-result.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// This copy lives in the PRIVATE harness repo (#7975). The three result validators it shares with
+// the app's own CI stay in the app, so they resolve from the app checkout: ALETHIA_APP_DIR, else
+// `../app` beside this harness clone. Run it from the app checkout (every relative path below
+// reads the app tree): `cd "$ALETHIA_APP_DIR" && node ../harness/scripts/programme-rollup.mjs`.
+const APP_DIR = process.env.ALETHIA_APP_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../app");
+const appModule = (rel) => import(pathToFileURL(path.join(APP_DIR, rel)).href);
+const { validateReaperResult } = await appModule("scripts/e2e/reaper-result.mjs");
+const { validateBackupStatus, runSelfTest: backupStatusSelfTest } = await appModule("scripts/backup-status-result.mjs");
+const { validateSmokeSummary, SMOKE_HOST_CHECKS, runSelfTest: smokeSummarySelfTest } = await appModule("scripts/post-deploy-smoke-result.mjs");
 
 const SNAPSHOT = "docs/testing/programme-snapshot.json";
 const LEDGER = "demos/proofs/provisioning-e2e-log.md";
@@ -3877,7 +3885,7 @@ function runSelfTest() {
 	// every bundle read `unknown` (every red kept, the rule inert and green), and a reordered one
 	// would withhold and grant discredits at random. So parse the shell and hold them to each other.
 	{
-		const capture = fs.readFileSync(new URL("../demos/proofs/capture-proof.sh", import.meta.url), "utf8");
+		const capture = fs.readFileSync(path.join(APP_DIR, "demos/proofs/capture-proof.sh"), "utf8");
 		// The emitter is a run of `deploy_stage="x"` assignments, lowest rung first, each overwriting
 		// the last — which is exactly what makes the ladder monotone. Read them in file order.
 		const emitted = [...capture.matchAll(/^\s*(?:log_has [^\n]*&&\s*)?deploy_stage="([a-z-]+)"/gm)].map((m) => m[1]);
@@ -4484,7 +4492,7 @@ function runSelfTest() {
 	//    the original defect: `byo` turned on ALETHIA_E2E_ARGO_REPOS_REQUIRE, `full` never emitted it,
 	//    and this rollup credited `full` for the `byo` column anyway. ──
 	{
-		const resolver = fs.readFileSync(new URL("./e2e/resolve-dimension.sh", import.meta.url), "utf8");
+		const resolver = fs.readFileSync(path.join(APP_DIR, "scripts/e2e/resolve-dimension.sh"), "utf8");
 		const declared = new Set((/^FULL_EXCLUDES="([^"]*)"/m.exec(resolver)?.[1] ?? "").split(/\s+/).filter(Boolean));
 		const inJs = new Set(DIMENSIONS.filter((d) => d.composedByFull === false).map((d) => d.id));
 		ok(
@@ -4539,7 +4547,7 @@ function runSelfTest() {
 	//
 	// A LITERAL list would drift the same way. So read the shell `case` and hold it to this file.
 	{
-		const resolver = fs.readFileSync(new URL("./e2e/resolve-dimension.sh", import.meta.url), "utf8");
+		const resolver = fs.readFileSync(path.join(APP_DIR, "scripts/e2e/resolve-dimension.sh"), "utf8");
 		const body = /dimension_label\(\)\s*\{([\s\S]*?)\n\}/.exec(resolver)?.[1] ?? "";
 		// Every quoted word the case arms can echo, plus the bare `$1` passthrough arm's own patterns.
 		const emitted = new Set();

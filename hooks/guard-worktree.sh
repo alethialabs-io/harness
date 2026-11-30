@@ -231,11 +231,16 @@ fi
 
 input="$(cat)"
 
-# Resolve the helper relative to THIS FILE, not to CLAUDE_PROJECT_DIR: the project dir may point at
-# a worktree, or at a different repo entirely, and silently falling through to the fail-open stub
-# would disable the guard with no signal (it did exactly that the first time this was tested).
-lib="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)/scripts/lib/wt-lease.sh"
-[ -f "$lib" ] || lib="${ALETHIA_APP_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}/scripts/lib/wt-lease.sh"
+# The helper stays PUBLIC (scripts/lib/wt-lease.sh in the app); this hook lives in the private
+# harness, beside the app rather than inside it (#7975). Resolve it in the app this harness serves:
+# ALETHIA_APP_DIR, else ../app beside THIS FILE's clone, and only then CLAUDE_PROJECT_DIR — the
+# project dir may point at a worktree or another repo, and silently falling through to the
+# fail-open stub would disable the guard with no signal (it did exactly that the first time this
+# was tested).
+_hd="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+lib="${ALETHIA_APP_DIR:+$ALETHIA_APP_DIR/scripts/lib/wt-lease.sh}"
+[ -n "$lib" ] && [ -f "$lib" ] || lib="$_hd/../../app/scripts/lib/wt-lease.sh"
+[ -f "$lib" ] || lib="${CLAUDE_PROJECT_DIR:-$PWD}/scripts/lib/wt-lease.sh"
 # Fail OPEN if the helper is missing (a branch cut before this landed, a partial checkout). A guard
 # that breaks every tool call when a file is absent is worse than the hole it closes.
 if [ -f "$lib" ]; then

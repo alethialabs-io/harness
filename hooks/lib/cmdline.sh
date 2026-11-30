@@ -32,6 +32,25 @@
 #   built at run time (`eval "$(…)"`, base64). That is the classifier half's job (user settings);
 #   this layer is deterministic text matching and says so.
 
+# app_root <hook file> — print the app checkout a hook in this PRIVATE harness works on (#7975).
+# In the harness layout the hooks live in harness/hooks/, outside the app, so `<hook>/../..` is the
+# harness's parent, not the app root it was in-tree. Order: ALETHIA_APP_DIR (CI sets it to a
+# checkout of app@dev), else CLAUDE_PROJECT_DIR (the main checkout, in a session), else `../app`
+# beside this harness clone — the layout install.sh assumes.
+app_root() {
+	local f="$1" d
+	if [ -n "${ALETHIA_APP_DIR:-}" ]; then
+		printf '%s' "$ALETHIA_APP_DIR"
+		return 0
+	fi
+	if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
+		printf '%s' "$CLAUDE_PROJECT_DIR"
+		return 0
+	fi
+	case "$f" in */*) d="${f%/*}" ;; *) d=. ;; esac
+	(cd "$d/../../app" 2>/dev/null && pwd) || printf '%s' "$d/../../app"
+}
+
 # cmdline_read_payload — read the hook JSON on stdin into CMD (the command) and CWD.
 # One jq call. The cwd is printed first so a multi-line command reads back intact.
 # Without jq the command cannot be read: CMDLINE_NO_JQ=1 and CMDLINE_RAW holds the raw payload, so

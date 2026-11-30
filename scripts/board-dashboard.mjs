@@ -29,6 +29,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { readScope, scopeGapReason, scopeListsOverlap } from "./lib/scope-overlap.mjs";
 
+// This copy lives in the PRIVATE harness repo (#7975): `gh` with no repository would resolve this
+// clone's remote. The board is the public repo's issue tracker.
+process.env.GH_REPO ||= "alethialabs-io/alethialabs";
+
 const LEASE_TTL = Number(process.env.ALETHIA_LEASE_TTL || "3600");
 const args = process.argv.slice(2);
 const DUMP_JSON = args.includes("--json");

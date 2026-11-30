@@ -190,6 +190,6 @@ disk_target=/
 avail="$(TO 3 df -h "$disk_target" 2>/dev/null | awk 'NR==2 {print $4" free ("$5" used)"}')"
 [ -n "$avail" ] && say "  disk      ${avail}"
 
-say "  details   .claude/skills/dev/SKILL.md  ·  CLAUDE.md → Running the app"
+say "  details   .claude/skills/box/SKILL.md  ·  CLAUDE.md → Running the app"
 say "────────────────────────────────────────────────────────────"
 exit 0

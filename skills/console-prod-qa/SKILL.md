@@ -31,7 +31,7 @@ cluster running and destroys it — on one cloud, and writes one evidence record
 `scripts/programme-rollup.mjs` reads. §0–§6 below are the sweep; §7 is the golden path, and it
 states which of §0–§6 it reuses rather than inheriting them silently.
 
-Read `.claude/skills/dev/SKILL.md` if you find yourself wanting a runtime. You do not want one
+Read `.claude/skills/box/SKILL.md` if you find yourself wanting a runtime. You do not want one
 here — this pass has exactly one target and it is production.
 
 ---

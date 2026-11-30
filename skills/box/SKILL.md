@@ -1,5 +1,5 @@
 ---
-name: dev
+name: box
 description: How to run the Alethia app — the console, its backends, a runner, or the E2E/browser flows. Use whenever you need a RUNNING app rather than a passing test: starting the console, reproducing a bug in the browser, checking a UI change, wiring Stripe/OAuth, or when a command like `pnpm dev:up` is blocked. The Mac is not a runtime; environments run on the sandbox box via `pnpm env:*`.
 license: AGPL-3.0-only
 ---

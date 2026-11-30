@@ -56,7 +56,9 @@ done
 # is a hard stop (exit 3), the same as a missing tool: carrying on would either fetch for nobody or
 # guess the list, and neither is a measurement.
 # shellcheck source=scripts/e2e/lib/offered-clouds.sh
-. "$(dirname "${BASH_SOURCE[0]}")/e2e/lib/offered-clouds.sh"
+# offered-clouds.sh stays in the app; this copy lives in the private harness repo (#7975) and
+# runs from the app checkout (every relative path below is an app path).
+. "${ALETHIA_APP_DIR:-$(dirname "${BASH_SOURCE[0]}")/../../app}/scripts/e2e/lib/offered-clouds.sh"
 if ! reaper_providers="$(offered_clouds packages/core/catalog/catalog.json)"; then
 	echo "programme-fetch: the reaper's clouds could not be read from the catalog (REFUSED above) — run from the repo root" >&2
 	exit 3

@@ -7,6 +7,9 @@
 # Usage: scripts/complete-work.sh <issue-number>
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# This copy lives in the PRIVATE harness repo (#7975), so `gh` with no repository would resolve
+# THIS clone's remote (alethialabs-io/harness). The board is the public repo's issue tracker.
+export GH_REPO="${GH_REPO:-alethialabs-io/alethialabs}"
 
 n="${1:?usage: complete-work.sh <issue-number>}"
 command -v gh >/dev/null || { echo "gh (GitHub CLI) required" >&2; exit 1; }

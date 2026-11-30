@@ -139,7 +139,7 @@
 #   for, and a one-line warning names EVERY group left out: each directory cut at its share, each
 #   file group over the byte cap, each directory not scanned, and where a listing stopped.
 #
-#   RESTORE (also in .claude/skills/dev/SKILL.md → "Recovering from a destructive command"):
+#   RESTORE (also in .claude/skills/box/SKILL.md → "Recovering from a destructive command"):
 #       pnpm backups:ls                                           # ~/.alethia/backups, newest first
 #       cat ~/.alethia/backups/<kind>/<ts>/MANIFEST               # what ran, what was saved, how back
 #       git push origin +refs/safety/remote/<ts>/heads/<b>:refs/heads/<b>   # a remote ref put back
@@ -852,7 +852,7 @@ rule_push() {
 		if [ -n "$src" ] && push_source_is_snapshot "$src"; then
 			# @mut push-snapshot-source
 			refuse R-PUSH "\`git push\` of '$src' would publish a snapshot commit (a refs/safety ref under another name, or a history holding a commit written by the snapshot identity), which can carry untracked private files." \
-				"Restore files from a snapshot onto a normal commit instead (.claude/skills/dev/SKILL.md → Recovering from a destructive command)."
+				"Restore files from a snapshot onto a normal commit instead (.claude/skills/box/SKILL.md → Recovering from a destructive command)."
 		fi
 	done
 	[ "$mirror" = 1 ] && RREFS+=('refs/heads/*' 'refs/tags/*')
@@ -874,7 +874,7 @@ rule_push() {
 		if push_source_is_snapshot HEAD; then
 			# @mut push-snapshot-content
 			refuse R-PUSH "\`git push\` would publish a snapshot commit: this branch's unpushed history holds a commit written by guard-destroy's snapshot identity, which can carry untracked private files." \
-				"Restore files from a snapshot onto a normal commit instead (.claude/skills/dev/SKILL.md → Recovering from a destructive command)."
+				"Restore files from a snapshot onto a normal commit instead (.claude/skills/box/SKILL.md → Recovering from a destructive command)."
 		fi
 		dst="$BRANCH"
 		case "$(git -C "$GDIR" config --get push.default 2>/dev/null)" in upstream | tracking)
@@ -1800,7 +1800,7 @@ secret_held() {
 	local name="$1" f p
 	[ -n "$name" ] && ! cmdline_has_var "$name" || return 1
 	command -v jq >/dev/null 2>&1 || return 1
-	for f in "$HOOK_DIR/../../scripts/creds/profiles.json" "$HOME/.alethia/creds-profiles.json"; do
+	for f in "$HOOK_DIR/../scripts/creds/profiles.json" "$HOME/.alethia/creds-profiles.json"; do
 		[ -f "$f" ] || continue
 		jq -e --arg n "$name" '.profiles // {} | to_entries[] | select(.value.source == "aws-secret" and (.value.keys | type) == "array" and (.value.keys | index($n)))' "$f" >/dev/null 2>&1 && return 0
 		while IFS= read -r p; do
@@ -1992,7 +1992,7 @@ rule_gh_api() {
 # profile in CREDS_PROFILE so a backup that needs the same access (a state pull, a pg_dump) runs
 # under the same broker. The prefix assignments of the outer command are kept.
 CREDS_PROFILE=""
-CREDS_PY="${ALETHIA_CREDS_PY:-$HOOK_DIR/../../scripts/creds.py}"
+CREDS_PY="${ALETHIA_CREDS_PY:-$HOOK_DIR/../scripts/creds.py}"
 creds_unwrap() {
 	local outer_env="$SEG_ENV" profile="" i n=${#TOK[@]}
 	CREDS_PROFILE=""
@@ -2295,9 +2295,9 @@ JSON
 		echo "  ✗ $1"
 		[ -z "${SELFTEST_FAILFAST:-}" ] || exit 1
 	}
-	# The repository whose .githooks/pre-push is under test: this file's own checkout, or the
-	# mutation harness's copy.
-	REPO_ROOT="${HOOK_ROOT:-$(cd "${self%/*}/../.." && pwd)}"
+	# The repository whose .githooks/pre-push is under test: the app checkout (ALETHIA_APP_DIR, else
+	# CLAUDE_PROJECT_DIR, else ../app beside this harness clone), or the mutation harness's copy.
+	REPO_ROOT="${HOOK_ROOT:-$(app_root "$self")}"
 	check() { # <label> <condition-command…>
 		local label="$1"
 		shift
@@ -2873,7 +2873,7 @@ mutation_test() {
 	for id in $ids; do
 		copy="$dir/guard-destroy.sh"
 		sed -E "s/(refuse|snapshot|snap|pin|backup) $id( |\$)/true $id\\2/g" "$self" >"$copy"
-		if SELFTEST_FAILFAST=1 HOOK_ROOT="$(cd "${self%/*}/../.." && pwd)" bash "$copy" --self-test >/dev/null 2>&1; then
+		if SELFTEST_FAILFAST=1 HOOK_ROOT="$(app_root "$self")" bash "$copy" --self-test >/dev/null 2>&1; then
 			survived=$((survived + 1))
 			echo "  ✗ mutant SURVIVED: disabling $id fails no self-test case"
 		else
@@ -2887,7 +2887,7 @@ mutation_test() {
 	# mutant would only ever be "killed" by refusing too much. They cover the fixes a
 	# whole-rule mutant cannot isolate (one site of a rule that has many).
 	local names name lib="${self%/*}/lib/cmdline.sh" prepush
-	prepush="$(cd "${self%/*}/../.." && pwd)/.githooks/pre-push"
+	prepush="$(app_root "$self")/.githooks/pre-push"
 	mkdir -p "$dir/root/.githooks"
 	names="$(cat "$self" "$lib" "$prepush" | grep -oE '# @mut(-sub)? [a-z0-9-]+' | awk '{print $3}' | sort -u)"
 	for name in $names; do

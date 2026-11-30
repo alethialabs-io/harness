@@ -2,7 +2,7 @@
 # PreToolUse(Bash) guard: the Mac is not a runtime.
 #
 # Everything that RUNS the product now lives on the sandbox box (`pnpm env:*`, see
-# .claude/skills/dev/SKILL.md). This blocks the local runtimes that (a) melt a laptop
+# .claude/skills/box/SKILL.md). This blocks the local runtimes that (a) melt a laptop
 # already at 92% disk and 86% swap, or (b) destroy state other windows are using.
 #
 # Blocks only what actually hurts. Building, testing, linting, type-checking, git and

@@ -920,7 +920,7 @@ STUB
 
 	# The real release-gate.yml must yield legs, or every promotion would fail closed.
 	local real n
-	real="$(cd "$(dirname "$self")/../.." && pwd)/.github/workflows/release-gate.yml"
+	real="$(app_root "$self")/.github/workflows/release-gate.yml"
 	if [ -f "$real" ]; then
 		n="$(grep -oE '\{[[:space:]]*project:[[:space:]]*"[^"]+"' "$real" | wc -l | tr -d ' ')"
 		if [ "$n" -ge 1 ]; then pass=$((pass + 1)); else

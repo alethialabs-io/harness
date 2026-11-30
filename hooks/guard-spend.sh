@@ -589,7 +589,7 @@ rule_workflow() {
 wf_file_for_name() { # <workflow name> — print the file whose `name:` it is (or the name back)
 	# ALETHIA_APP_DIR first: a copy of this hook outside the app checkout (#7975) reads the app's
 	# workflows. Unset, the resolution is unchanged (#8054).
-	local root="${ALETHIA_APP_DIR:-${CLAUDE_PROJECT_DIR:-$HOOK_DIR/../..}}" f
+	local root="${ALETHIA_APP_DIR:-${CLAUDE_PROJECT_DIR:-$HOOK_DIR/../../app}}" f
 	f="$(grep -lE "^name:[[:space:]]*[\"']?$(printf '%s' "$1" | sed 's/[][\.*^$(){}?+|/]/\\&/g')[\"']?[[:space:]]*$" "$root"/.github/workflows/*.yml 2>/dev/null | head -1)"
 	if [ -n "$f" ]; then printf '%s' "${f##*/}"; else printf '%s' "$1"; fi
 }
@@ -1378,8 +1378,9 @@ case "${1:-}" in
 --self-test | --mutation-test)
 	_s="$_self"
 	case "$_s" in /*) ;; *) _s="$PWD/$_s" ;; esac
-	# The repo whose workflows the table must cover: this file's own checkout.
-	HOOK_ROOT="${HOOK_ROOT:-$(cd "${_s%/*}/../.." && pwd)}"
+	# The repo whose workflows the table must cover: the app checkout (app_root, lib/cmdline.sh) —
+	# in the private harness this file is no longer inside it (#7975).
+	HOOK_ROOT="${HOOK_ROOT:-$(app_root "$_s")}"
 	if [ "$1" = --self-test ]; then self_test "$_s"; else mutation_test "$_s"; fi
 	exit $?
 	;;

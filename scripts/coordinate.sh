@@ -36,6 +36,9 @@
 #      is reclaimable.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# This copy lives in the PRIVATE harness repo (#7975), so `gh` with no repository would resolve
+# THIS clone's remote (alethialabs-io/harness). The board is the public repo's issue tracker.
+export GH_REPO="${GH_REPO:-alethialabs-io/alethialabs}"
 
 LEASE_TTL="${ALETHIA_LEASE_TTL:-3600}"
 MODE="full"
@@ -1094,7 +1097,10 @@ scripts/addons/published-defaults-allowed.txt
 coordinate_tmpfile DEBT_MAP debt-map
 debt_registers_read=0
 : >"$DEBT_MAP"
+# The registers are APP files; this script runs from the private harness clone (#7975).
+_app_dir="${ALETHIA_APP_DIR:-$PWD/../app}"
 for _reg in $DEBT_REGISTERS; do
+  _reg="$_app_dir/$_reg"
   [ -f "$_reg" ] || continue
   debt_registers_read=$((debt_registers_read + 1))
   # `#1234` anywhere in the register. Registers are prose-with-citations by design — every entry

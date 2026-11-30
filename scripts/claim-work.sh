@@ -47,6 +47,9 @@
 # shellcheck disable=SC2016
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# This copy lives in the PRIVATE harness repo (#7975), so `gh` with no repository would resolve
+# THIS clone's remote (alethialabs-io/harness). The board is the public repo's issue tracker.
+export GH_REPO="${GH_REPO:-alethialabs-io/alethialabs}"
 
 CLASS="backend"
 HEARTBEAT=""

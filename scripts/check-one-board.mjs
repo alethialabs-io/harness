@@ -34,7 +34,8 @@ import { fileURLToPath } from "node:url";
 
 import { statusClaimsIn } from "./programme-rollup.mjs";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// The tree this check reads is the APP's; this copy lives in the private harness repo (#7975).
+const ROOT = process.env.ALETHIA_APP_DIR ? resolve(process.env.ALETHIA_APP_DIR) : resolve(dirname(fileURLToPath(import.meta.url)), "../../app");
 const BOARDS_DIR = "docs/testing";
 const ALLOWLIST = "docs/testing/one-board-allowlist.yaml";
 
