@@ -121,7 +121,7 @@ jobs:
           bash "$h" --app-dir "$scratch/app" | tee "$RUNNER_TEMP/second.txt"
           grep -q 'nothing to change' "$RUNNER_TEMP/second.txt"
           # The private hooks must run from where install.sh registered them.
-          CLAUDE_PROJECT_DIR="$scratch/app" ALETHIA_APP_DIR= bash -c 'printf "%s" "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"ls\"}}" | bash "$CLAUDE_PROJECT_DIR/../harness/hooks/guard-runtime.sh"'
+          CLAUDE_PROJECT_DIR="$scratch/app" ALETHIA_APP_DIR='' bash -c 'printf "%s" "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"ls\"}}" | bash "$CLAUDE_PROJECT_DIR/../harness/hooks/guard-runtime.sh"'
           test -f "$scratch/app/.claude/skills/box/SKILL.md"
           test -z "$(git -C "$scratch/app" status --porcelain -- CLAUDE.local.md .claude/skills/box .agents/skills/box)"
           bash "$h" --app-dir "$scratch/app" --uninstall
