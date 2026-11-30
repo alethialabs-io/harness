@@ -1,0 +1,167 @@
+# The private harness's CI (#7975, R0). Every self-test and mutation test the app's `guards` job ran
+# for these files runs here, against a checkout of the PUBLIC app at `dev`, laid out exactly as on
+# the maintainer's machine: `app/` and `harness/` side by side. The app is public, so its checkout
+# needs no secret.
+#
+# Why nightly and on dispatch, not only on PRs here: guard-spend prices every app workflow and its
+# self-test FAILS on one it cannot classify. Once the hook lives here, an app PR that adds a workflow
+# no longer runs that self-test, so the drift is caught by the nightly run against app@dev, or at
+# once when the app sends `repository_dispatch` (type `app-workflows-changed`) on a push touching
+# `.github/workflows/**`. A dispatch may carry `client_payload.ref` (a sha or branch) to test.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * *"
+  repository_dispatch:
+    types: [app-workflows-changed]
+  workflow_dispatch:
+    inputs:
+      app_ref:
+        description: "alethialabs-io/alethialabs ref to test against"
+        default: dev
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_REF: ${{ github.event.client_payload.ref || inputs.app_ref || 'dev' }}
+
+jobs:
+  selftest:
+    name: Self-tests (hooks · board · programme · install · ops contract)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ALETHIA_APP_DIR: ${{ github.workspace }}/app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          repository: alethialabs-io/alethialabs
+          ref: ${{ env.APP_REF }}
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: App checkout under test
+        run: |
+          echo "app: alethialabs-io/alethialabs@$(git -C app rev-parse HEAD) (ref ${APP_REF})"
+          # The self-tests skip a check whose app input is absent (guard-merge's real-gate parse,
+          # for one). A checkout that lost one must fail HERE, not pass quietly there.
+          for f in .github/workflows/release-gate.yml release-please-config.json .githooks/pre-push \
+            scripts/lib/wt-lease.sh scripts/e2e/reaper-result.mjs scripts/backup-status-result.mjs \
+            scripts/post-deploy-smoke-result.mjs scripts/e2e/resolve-dimension.sh \
+            demos/proofs/capture-proof.sh docs/testing/one-board-allowlist.yaml package.json; do
+            [ -e "app/$f" ] || { echo "::error::app checkout lacks $f, which a harness self-test reads"; exit 1; }
+          done
+      - name: Hook scripts parse
+        working-directory: harness
+        run: for f in hooks/*.sh hooks/lib/*.sh install.sh scripts/*.sh scripts/lib/*.sh; do bash -n "$f"; done
+      - name: Guards self-test (runtime · compose · merge · worktree · spend · destroy · session-cleanup)
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: |
+          bash hooks/guard-runtime.sh --self-test
+          bash hooks/guard-compose.sh --self-test
+          bash hooks/guard-merge.sh --self-test
+          bash hooks/guard-worktree.sh --self-test
+          # guard-spend's self-test classifies EVERY workflow in the app checkout: the nightly drift check.
+          bash hooks/guard-spend.sh --self-test
+          bash hooks/guard-destroy.sh --self-test
+          bash hooks/session-cleanup.sh --self-test
+      - name: Credential broker self-test (names only; no secret is read)
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: python3 scripts/creds.py --self-test
+      - name: Board self-tests (claim arbitration · dependency-line contract · decomposition · scope overlap)
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: |
+          bash scripts/claim-work.sh --self-test
+          bash scripts/coordinate.sh --self-test
+          node scripts/board-dashboard.mjs --self-test
+          node scripts/decompose-validate.mjs --self-test
+          node scripts/lib/scope-overlap.mjs --self-test
+      - name: Programme ledger derivation and the one-board check (run from the app checkout)
+        if: ${{ !cancelled() }}
+        working-directory: app
+        run: |
+          node ../harness/scripts/programme-rollup.mjs --self-test
+          node ../harness/scripts/check-one-board.mjs --self-test
+          node ../harness/scripts/check-one-board.mjs
+      - name: install.sh self-test (scratch checkouts in a tmpdir)
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: bash install.sh --self-test
+      - name: install.sh against a scratch COPY of app@dev (dry-run, install, re-install, uninstall)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/layout"
+          mkdir -p "$scratch"
+          cp -a app "$scratch/app"
+          cp -a harness "$scratch/harness"
+          printf '%s\n' '{"permissions":{"allow":["Bash(ls:*)"]}}' >"$scratch/app/.claude/settings.local.json"
+          cp "$scratch/app/.claude/settings.local.json" "$RUNNER_TEMP/settings.before.json"
+          h="$scratch/harness/install.sh"
+          bash "$h" --app-dir "$scratch/app" --dry-run
+          bash "$h" --app-dir "$scratch/app"
+          bash "$h" --app-dir "$scratch/app" | tee "$RUNNER_TEMP/second.txt"
+          grep -q 'nothing to change' "$RUNNER_TEMP/second.txt"
+          # The private hooks must run from where install.sh registered them.
+          CLAUDE_PROJECT_DIR="$scratch/app" ALETHIA_APP_DIR= bash -c 'printf "%s" "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"ls\"}}" | bash "$CLAUDE_PROJECT_DIR/../harness/hooks/guard-runtime.sh"'
+          test -f "$scratch/app/.claude/skills/box/SKILL.md"
+          test -z "$(git -C "$scratch/app" status --porcelain -- CLAUDE.local.md .claude/skills/box .agents/skills/box)"
+          bash "$h" --app-dir "$scratch/app" --uninstall
+          python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))==json.load(open(sys.argv[2])) else 1)' \
+            "$scratch/app/.claude/settings.local.json" "$RUNNER_TEMP/settings.before.json"
+          test ! -e "$scratch/app/CLAUDE.local.md" && test ! -L "$scratch/app/.claude/skills/box"
+      - name: Ops contract (CLAUDE.ops.md names only paths, scripts and hooks that exist)
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: |
+          node scripts/check-ops-contract.mjs --self-test
+          node scripts/check-ops-contract.mjs
+
+  mutation:
+    name: Mutation tests (spend · destroy · merge)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ALETHIA_APP_DIR: ${{ github.workspace }}/app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          repository: alethialabs-io/alethialabs
+          ref: ${{ env.APP_REF }}
+          path: app
+          persist-credentials: false
+      # Every rule's call sites are disabled in turn, and every `# @mut` marker's statement, and the
+      # self-test must FAIL for each. The list is derived from the files, so a rule or marker added
+      # without a failing case fails here.
+      - name: guard-spend mutation test
+        working-directory: harness
+        run: bash hooks/guard-spend.sh --mutation-test
+      - name: guard-destroy mutation test
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: bash hooks/guard-destroy.sh --mutation-test
+      - name: guard-merge mutation test
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: bash hooks/guard-merge.sh --mutation-test
