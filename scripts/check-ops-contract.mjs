@@ -41,10 +41,28 @@ const CMD_PROHIBITED =
 	/\b(block\w*|forbidden|never|don'?t|do NOT|refus\w*|instead of|rather than|is dead|are dead|deny|denies|denied|prohibit\w*|may not|cannot be undone)\b/i;
 const INLINE = /`([^`\n]+)`/g;
 
-/** Resolve a doc path to an absolute one: `../harness/…` in this clone, anything else in the app. */
-function resolveDocPath(p) {
+// App paths are checked against what the app TRACKS, not what is on this disk: a maintainer's
+// checkout holds untracked files (settings.local.json) that CI's does not, and a check that passes
+// locally and fails in CI is answering a different question in each place.
+const appTracked = new Set();
+try {
+	for (const f of execFileSync("git", ["ls-files"], { cwd: APP, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n")) {
+		if (!f) continue;
+		const parts = f.split("/");
+		for (let i = 1; i <= parts.length; i++) appTracked.add(parts.slice(0, i).join("/"));
+	}
+} catch {
+	console.error(`check-ops-contract: cannot list the files ${APP} tracks (not a git checkout?).`);
+	process.exit(3);
+}
+// Untracked by design: install.sh writes these into the app, and the docs must name them.
+const WRITTEN_BY_INSTALL = new Set([".claude/settings.local.json", "CLAUDE.local.md"]);
+
+/** Does a doc path exist: `../harness/…` on this clone's disk, anything else tracked by the app. */
+function docPathExists(p) {
 	const clean = p.replace(/\/$/, "");
-	return clean.startsWith("../harness/") ? join(HARNESS, clean.slice("../harness/".length)) : join(APP, clean);
+	if (clean.startsWith("../harness/")) return existsSync(join(HARNESS, clean.slice("../harness/".length)));
+	return appTracked.has(clean) || WRITTEN_BY_INSTALL.has(clean);
 }
 
 /** A token that names a file or directory (not a glob, placeholder, URL, scope or shell). */
@@ -58,7 +76,7 @@ function looksLikePath(s) {
 	if (!/^(\.\.\/harness\/)?[\w.@-]+(\/[\w.@-]+)+\/?$/.test(s)) return false;
 	// An app path must start at a real top-level entry, as in the app's check: `owner/repo` and
 	// `app/<bot>` are names, not paths.
-	return s.startsWith("../harness/") || existsSync(join(APP, s.split("/")[0]));
+	return s.startsWith("../harness/") || appTracked.has(s.split("/")[0]);
 }
 
 /** Does this clone's guard-runtime.sh block the command? null when the guard is absent. */
@@ -136,7 +154,7 @@ export function checkDoc(name, text, scripts) {
 			const tok = m[1].trim();
 			const fail = (msg) => failures.push(`${name}:${i + 1}  ${msg}`);
 			for (const h of tok.matchAll(/\.\.\/harness\/hooks\/([\w-]+\.sh)/g)) hooks.add(h[1]);
-			if (looksLikePath(tok) && !PATH_GONE.test(sentenceAround(line, tok)) && !existsSync(resolveDocPath(tok)))
+			if (looksLikePath(tok) && !PATH_GONE.test(sentenceAround(line, tok)) && !docPathExists(tok))
 				fail(`path does not exist: ${tok}`);
 			const pnpm = tok.includes("*") ? null : tok.match(/^!?\s*pnpm\s+([\w:.-]+)/);
 			if (pnpm && !/^(install|add|remove|dlx|exec|run|store|why|ls|-)/.test(pnpm[1]) && scripts.size && !scripts.has(pnpm[1]))
@@ -181,6 +199,8 @@ if (process.argv.includes("--self-test")) {
 		["globs and placeholders are not paths", one("`apps/*/package.json` and `scripts/<x>.sh`") === 0],
 		["an owner/repo name is not a path", one("`alethialabs-io/alethialabs` and `app/alethia-labs-ci`") === 0],
 		["a missing file under a real top-level dir is still reported", one("`scripts/nope-not-here.sh`") === 1],
+		["a file install.sh writes is not reported", one("`.claude/settings.local.json` and `CLAUDE.local.md`") === 0],
+		["an untracked app file is reported", one("`.claude/settings.local.json.bak`") === 1],
 		["an undocumented hook is reported", checkHooks(["guard-x.sh"], new Set()).length === 1],
 		["a named hook that is absent is reported", checkHooks([], new Set(["guard-y.sh"])).length === 1],
 		["a documented hook is clean", checkHooks(["guard-x.sh"], new Set(["guard-x.sh"])).length === 0],
