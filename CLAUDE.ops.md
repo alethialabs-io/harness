@@ -121,7 +121,15 @@ A release-please PR into `main` (head `release-please--branches--main--component
 `app/alethia-labs-ci`, changing only the files `release-please-config.json` says it writes) merges
 the same way under the same checks, and only while `dev` holds no commit under that component that
 `main` lacks (`docs/releases/README.md`, "A release can miss a commit"). Any other merge into
-`main` is the maintainer's, and `--admin` is never yours. Never merge a red PR.
+the public repo's `main` is the maintainer's, and `--admin` is never yours, in any repo. Never merge
+a red PR.
+
+**Every other `alethialabs-io` repo is different** (web, books, management, ops, hosted, harness, …):
+there `main` is just the trunk, and agents merge green PRs into it (maintainer ruling 2026-12-01).
+`guard-merge.sh` reads the PR's repository from the URL gh returns and admits
+`gh pr merge <n> -R <owner/repo> --squash|--merge|--rebase --match-head-commit <head sha>` when every
+check on exactly that head passed or was skipped, the PR is not a draft and not conflicting — never
+with `--auto`.
 
 ## 5. The board
 
@@ -142,7 +150,7 @@ so each guard runs twice; that is harmless.
 | `../harness/hooks/guard-worktree.sh` | PreToolUse · Bash + edits | Lease enforcement + no commits or rebases in the main checkout |
 | `../harness/hooks/guard-runtime.sh` | PreToolUse · Bash | Blocks local dev servers and destructive resets |
 | `../harness/hooks/guard-compose.sh` | PreToolUse · Bash | Blocks a raw `docker compose` bring-up |
-| `../harness/hooks/guard-merge.sh` | PreToolUse · Bash | `dev` is refused (Mergify merges it); a green promotion or release-please PR into `main` may merge with `--merge`; nothing else |
+| `../harness/hooks/guard-merge.sh` | PreToolUse · Bash | Public repo: `dev` is refused (Mergify merges it); a green promotion or release-please PR into `main` may merge with `--merge`; nothing else. Any other repo: a green, non-draft, non-conflicting PR may merge into any base with `--match-head-commit <head sha>`. `--admin` and an unresolvable repository are refused everywhere |
 | `../harness/hooks/guard-spend.sh` | PreToolUse · Bash | Prices each spend action into the ledger; refuses one that crosses EUR 80 per rolling 7 days |
 | `../harness/hooks/guard-destroy.sh` | PreToolUse · Bash | Backs up what a destructive command would destroy, then allows; refuses only what it cannot back up |
 | `../harness/hooks/session-runtime.sh` | SessionStart | Runtime banner; warns when the harness you are running is stale |
