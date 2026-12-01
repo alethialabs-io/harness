@@ -33,6 +33,7 @@ loaded by any session.
 | `hooks/` | guard-spend, guard-destroy, guard-merge, guard-worktree, guard-runtime, guard-compose, session-runtime, session-cleanup, `lib/cmdline.sh` | `.claude/hooks/` |
 | `skills/box/` | running the app on the sandbox box (renamed from `dev`) | `.claude/skills/dev/` |
 | `skills/console-prod-qa/`, `skills/foundry/`, `skills/decompose/` | maintainer-only skills | `.claude/skills/` |
+| `skills/alethia-design/` | the Alethia Labs design system skill (copied verbatim at `733ecf74d`, without history; it leaves the public skills marketplace) | `.claude/skills/alethia-design/` |
 | `COORDINATION.md` | the board protocol | `.claude/COORDINATION.md` |
 | `PROGRAMME.md` | the MVP programme ledger | `PROGRAMME.md` |
 | `scripts/` | credential broker, board machinery, programme rollup, backups list | `scripts/` |

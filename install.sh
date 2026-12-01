@@ -8,7 +8,7 @@
 #      The file is backed up first, to ~/.alethia/backups/harness-install/<UTC ts>/, whenever it
 #      is about to change.
 #   2. <app>/.claude/skills/<name> symlinks to this clone's skills/<name> (box, console-prod-qa,
-#      foundry, decompose), plus the matching <app>/.agents/skills/<name> links for Codex. A name
+#      foundry, decompose, alethia-design), plus the matching <app>/.agents/skills/<name> links for Codex. A name
 #      the app still carries IN-TREE is skipped and reported: the in-tree copy stays authoritative
 #      until the public deletion PR removes it; re-run this afterwards.
 #   3. <app>/CLAUDE.local.md — one line, `@../harness/CLAUDE.ops.md`. An existing file is appended
@@ -48,7 +48,7 @@ run_installer() {
 import datetime, json, os, shutil, sys
 
 harness, mode, app, dry = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
-SKILLS = ["box", "console-prod-qa", "foundry", "decompose"]
+SKILLS = ["box", "console-prod-qa", "foundry", "decompose", "alethia-design"]
 STATE = os.path.join(harness, ".install-state.json")
 BEGIN = "# >>> alethia harness (install.sh) — do not edit >>>"
 END = "# <<< alethia harness (install.sh) <<<"
@@ -332,14 +332,17 @@ self_test() {
 	# file, one skill still in-tree (console-prod-qa) and the .agents/skills directory.
 	scratch() {
 		local r="$1"
-		mkdir -p "$r/app/.claude/skills/console-prod-qa" "$r/app/.agents/skills" "$r/harness/skills"
+		mkdir -p "$r/app/.claude/skills/console-prod-qa" "$r/app/.claude/skills/alethia-design" "$r/app/.agents/skills" "$r/harness/skills"
 		git -C "$r/app" init -q
 		echo '{}' >"$r/app/.claude/settings.json"
 		printf '%s\n' '{"permissions":{"allow":["Bash(ls:*)","Bash(pnpm wt:who:*)"],"deny":["Read(x)"]},"model":"keep-me"}' >"$r/app/.claude/settings.local.json"
 		echo 'in-tree' >"$r/app/.claude/skills/console-prod-qa/SKILL.md"
 		ln -s ../../.claude/skills/console-prod-qa "$r/app/.agents/skills/console-prod-qa"
+		# alethia-design: still in-tree in the public app, with its tracked Codex link, as at dev today.
+		echo 'in-tree' >"$r/app/.claude/skills/alethia-design/SKILL.md"
+		ln -s ../../.claude/skills/alethia-design "$r/app/.agents/skills/alethia-design"
 		cp "$HARNESS/install.sh" "$HARNESS/settings.fragment.json" "$HARNESS/CLAUDE.ops.md" "$r/harness/"
-		for s in box console-prod-qa foundry decompose; do mkdir -p "$r/harness/skills/$s" && echo "$s" >"$r/harness/skills/$s/SKILL.md"; done
+		for s in box console-prod-qa foundry decompose alethia-design; do mkdir -p "$r/harness/skills/$s" && echo "$s" >"$r/harness/skills/$s/SKILL.md"; done
 	}
 	# tree_hash <dir> — a digest of every path, link target and file content under <dir>.
 	tree_hash() {
@@ -386,6 +389,8 @@ self_test() {
 	check "install linked the Codex box entry" test -f "$a/.agents/skills/box/SKILL.md"
 	check "install skipped the in-tree console-prod-qa" grep -q 'skip .*console-prod-qa exists in the app' <<<"$out"
 	check "the in-tree console-prod-qa is untouched" test "$(cat "$a/.claude/skills/console-prod-qa/SKILL.md")" = in-tree
+	check "install skipped the in-tree alethia-design" grep -q 'skip .*/.claude/skills/alethia-design exists in the app' <<<"$out"
+	check "the in-tree alethia-design is untouched" test "$(cat "$a/.claude/skills/alethia-design/SKILL.md")" = in-tree -a ! -L "$a/.claude/skills/alethia-design"
 	check "install wrote CLAUDE.local.md" test "$(cat "$a/CLAUDE.local.md")" = "@../harness/CLAUDE.ops.md"
 	check "install added the exclude block" grep -qx '/CLAUDE.local.md' "$a/.git/info/exclude"
 	check "git status does not show what install wrote" test -z "$(git -C "$a" status --porcelain --untracked-files=all -- CLAUDE.local.md .claude/skills/box .agents/skills/box)"
@@ -407,6 +412,7 @@ self_test() {
 	check "uninstall restores the settings exactly (as JSON)" python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))==json.loads(sys.argv[2]) else 1)" "$a/.claude/settings.local.json" "$orig"
 	check "uninstall removes the links" test ! -L "$a/.claude/skills/box" -a ! -L "$a/.agents/skills/box"
 	check "uninstall keeps the in-tree skill and its tracked link" test -f "$a/.claude/skills/console-prod-qa/SKILL.md" -a -L "$a/.agents/skills/console-prod-qa"
+	check "uninstall keeps the in-tree alethia-design and its tracked link" test -f "$a/.claude/skills/alethia-design/SKILL.md" -a -L "$a/.agents/skills/alethia-design"
 	check "uninstall removes the CLAUDE.local.md it created" test ! -e "$a/CLAUDE.local.md"
 	check "uninstall removes the exclude block" bash -c "! grep -q 'alethia harness' '$a/.git/info/exclude'"
 	check "uninstall removes the state file" test ! -e "$h/.install-state.json"
@@ -431,6 +437,18 @@ self_test() {
 	check "a harness elsewhere imports by absolute path" grep -qx "@$tmp/s3/elsewhere/CLAUDE.ops.md" "$tmp/s3/app/CLAUDE.local.md"
 	bash "$tmp/s3/elsewhere/install.sh" --app-dir "$tmp/s3/app" --uninstall >/dev/null
 	check "...and uninstalled to an empty settings object" jqs "$tmp/s3/app/.claude/settings.local.json" 'd=={}'
+
+	# After the public deletion PR removes the in-tree alethia-design (its tracked Codex link may
+	# still be there): install links it to this clone, and the Codex link resolves through it.
+	scratch "$tmp/s5"
+	rm -rf "$tmp/s5/app/.claude/skills/alethia-design"
+	out="$(bash "$tmp/s5/harness/install.sh" --app-dir "$tmp/s5/app")"
+	check "with the in-tree copy gone, alethia-design is linked" test "$(readlink "$tmp/s5/app/.claude/skills/alethia-design")" = ../../../harness/skills/alethia-design
+	check "...and resolves to this clone's skill" test "$(cat "$tmp/s5/app/.claude/skills/alethia-design/SKILL.md")" = alethia-design
+	check "...and the app's tracked Codex link resolves through it" test "$(cat "$tmp/s5/app/.agents/skills/alethia-design/SKILL.md")" = alethia-design
+	check "...with no skip note for it" bash -c "! grep -q 'skip .*alethia-design' <<<\"\$1\"" _ "$out"
+	bash "$tmp/s5/harness/install.sh" --app-dir "$tmp/s5/app" --uninstall >/dev/null
+	check "...uninstall removes that link and keeps the tracked Codex link" test ! -e "$tmp/s5/app/.claude/skills/alethia-design" -a -L "$tmp/s5/app/.agents/skills/alethia-design"
 
 	# Refusals: a broken settings file is never overwritten; a directory that is not an app is refused.
 	scratch "$tmp/s4"
