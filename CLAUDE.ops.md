@@ -148,7 +148,14 @@ the board is `../harness/skills/decompose/SKILL.md`; the autonomous loop is
 
 `install.sh` registers these in `.claude/settings.local.json` (`../harness/settings.fragment.json`).
 Until the public deletion PR lands, the in-tree copies under `.claude/hooks/` are registered too,
-so each guard runs twice; that is harmless.
+so each guard runs twice. For a guard that only allows or refuses, that is harmless; for one that
+**writes state** it is not. `guard-spend.sh` appends to the ledger, and with both copies registered
+every priced action was charged twice (two `env:box` runs read EUR 4, not 2). It now records the hook
+input's `tool_use_id` on each ledger line and appends nothing for a tool call already recorded, so
+two copies charge once. A payload without that id is not deduplicated: the failure is a double
+charge, never a missing one. A charge recorded twice before the fix stays in the ledger, which is
+append-only; it ages out of the 7-day window. Any new guard that writes state must deduplicate the
+same way.
 
 | Hook | Event | What it does |
 |---|---|---|
