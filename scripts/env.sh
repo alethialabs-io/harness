@@ -116,6 +116,10 @@ esac
 # files it was written with. Once those are deleted the state is STRANDED — applying this
 # directory's config against an empty state here would build a second box — so every command but
 # migrate-state refuses until it is moved. ALETHIA_BOX_TF_DIR overrides all of it (tests).
+# The stack reads the app's go.work to pin the box's Go toolchain (server.tf); it used to find it at
+# `../../go.work`, which was the app root only while the stack lived in the app. The main checkout's,
+# as before: the box is shared, so it does not follow whichever branch ran this.
+export TF_VAR_app_dir="${TF_VAR_app_dir:-$MAIN_CHECKOUT}"
 BOX_TF_OWN="$HARNESS_MAIN/infra/sandbox"
 BOX_TF_LEGACY="$MAIN_CHECKOUT/infra/sandbox"
 BOX_STATE_STRANDED=""

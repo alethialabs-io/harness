@@ -42,7 +42,11 @@ locals {
   # measured rather than asserted in a comment. Lifting a *quoted* HCL literal means
   # re-implementing HCL's escaping, so the test refuses a backslash rather than guess —
   # `[0-9]` and `[.]` say everything `\d` and `\.` would.
-  go_directive = regex("(?m)^go +([0-9]+[.][0-9]+(?:[.][0-9]+)?)", file("${path.module}/../../go.work"))[0]
+  #
+  # go.work is the APP's: this stack moved into the private harness (#8567), so `../../go.work` is no
+  # longer the app root. var.app_dir names it; empty means ../app beside the harness clone.
+  app_dir      = var.app_dir != "" ? var.app_dir : "${path.module}/../../../app"
+  go_directive = regex("(?m)^go +([0-9]+[.][0-9]+(?:[.][0-9]+)?)", file("${local.app_dir}/go.work"))[0]
 
   # A MINOR-ONLY DIRECTIVE IS DEFAULTED, NOT REFUSED. `go 1.28` is legal Go and means
   # 1.28.0; go.dev/dl publishes no minor-only tarball, so the URL needs the patch. An

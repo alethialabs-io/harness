@@ -54,6 +54,9 @@ permissions:
 
 env:
   TF_DIR: harness/infra/sandbox
+  # server.tf reads the app's go.work (the Go toolchain the box installs); the app is the checkout
+  # in the workspace root here.
+  TF_VAR_app_dir: ${{ github.workspace }}
   TOFU_VERSION: "1.10.10"
 
 jobs:

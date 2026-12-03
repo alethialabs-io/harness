@@ -140,3 +140,9 @@ variable "environment" {
     error_message = "environment must be Dev, Stage, or Prod."
   }
 }
+
+variable "app_dir" {
+  description = "The alethialabs app checkout whose go.work pins the box's Go toolchain. Empty = ../app beside this harness clone. scripts/env.sh sets it (TF_VAR_app_dir) to the app main checkout (#8567)."
+  type        = string
+  default     = ""
+}
