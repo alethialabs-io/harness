@@ -25,6 +25,15 @@ pnpm env:open        # open it in a browser
 pnpm env:down        # give the slot back when you're done with the branch
 ```
 
+**Where it lives.** The box's drivers are in this private harness (#8567): `scripts/env.sh`,
+`scripts/box/`, `scripts/lib/env-*.sh` and the OpenTofu stack `infra/sandbox/`. `pnpm env:<cmd>`
+in the app reaches them through the public shim `scripts/harness.sh`, which execs
+`../harness/scripts/env.sh <cmd>` with your working directory unchanged — so run it from the
+checkout or worktree whose branch you mean, exactly as before. `bash ../harness/scripts/env.sh
+<cmd>` from the same place is the same command. The box's gitignored state lives in
+`../harness/infra/sandbox/` once `env.sh migrate-state` has moved it there; until then `env.sh`
+keeps reading and writing it in the app main checkout's `infra/sandbox/`, where it always was.
+
 `env:up` prints the URL. Branch envs get a **slot** hostname —
 `https://env1-dev.alethialabs.io`, `env2-dev…` — not a branch-named one, and
 `pnpm env:status` shows which slot your branch holds.
@@ -176,7 +185,8 @@ be the same machine. Browsers and their OS libraries install on first run, then 
   (CI) drives `--help` and a bad argument on every `env:*` command and fails if any of them
   reaches the IP lookup, `hcloud`, `tofu` or `ssh`.
 - **"box: down" from a worktree used to be a lie.** State is gitignored and lives only in
-  the main checkout; `env.sh` now resolves it there. If you ever see a state-read error,
+  the harness main clone (before `env.sh migrate-state`, the app main checkout); `env.sh` resolves
+  it there from any worktree. If you ever see a state-read error,
   that is a bug in the script, not something to work around.
 
 ## What still runs locally
@@ -251,6 +261,7 @@ git push origin +refs/safety/remote/<ts>/heads/<b>:refs/heads/<b>   # a remote b
 
 ## Reference
 
-- `infra/sandbox/README.md` — the box, sizing, cost, and why it is x86 rather than ARM
-- `scripts/env.sh` — the entry point; `scripts/box/*` runs on the box
+- `infra/sandbox/README.md` (in this harness) — the box, sizing, cost, and why it is x86 rather than ARM
+- `scripts/env.sh` (in this harness) — the entry point; `scripts/box/*` runs on the box;
+  `scripts/lib/box-paths.sh` is how it finds the app checkout and the state
 - `CLAUDE.md` → *Running the app*
