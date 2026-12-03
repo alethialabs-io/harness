@@ -68,7 +68,7 @@ jobs:
           done
       - name: Hook scripts parse
         working-directory: harness
-        run: for f in hooks/*.sh hooks/lib/*.sh install.sh scripts/*.sh scripts/lib/*.sh; do bash -n "$f"; done
+        run: for f in hooks/*.sh hooks/lib/*.sh install.sh scripts/*.sh scripts/lib/*.sh scripts/box/*.sh; do bash -n "$f"; done
       - name: Guards self-test (runtime · compose · merge · worktree · spend · destroy · session-cleanup)
         if: ${{ !cancelled() }}
         working-directory: harness
@@ -81,6 +81,21 @@ jobs:
           bash hooks/guard-spend.sh --self-test
           bash hooks/guard-destroy.sh --self-test
           bash hooks/session-cleanup.sh --self-test
+      # The sandbox box's drivers moved here from the app (#8567), and these are the self-tests the
+      # app's CI ran for them. None reaches a box, tofu state or the network: every one stubs
+      # tofu/ssh/hcloud or runs against a scratch tree, and the in-place reap test is a --dry-run
+      # against a fixture registry with no state in this checkout.
+      - name: Sandbox box self-tests (registry · seed matrix · owner · reap · suite reaper · allowlist · env:set)
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: |
+          bash scripts/box/env-registry.sh --self-test
+          bash scripts/box/env-mode.sh --self-test
+          bash scripts/lib/env-owner.sh --self-test
+          bash scripts/lib/env-reap-test.sh
+          bash scripts/lib/env-suite-reap-test.sh
+          bash scripts/lib/env-allowlist-test.sh
+          bash scripts/lib/env-set-test.sh
       - name: Credential broker self-test (names only; no secret is read)
         if: ${{ !cancelled() }}
         working-directory: harness
