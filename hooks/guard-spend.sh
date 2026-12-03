@@ -298,6 +298,7 @@ settle() {
 		fi
 		sleep 0.1
 	done
+	[ -z "${SPEND_DEBUG:-}" ] || echo "DBG $$ t=$EPOCHREALTIME mkdir=$(type -a mkdir | tr '\n' ,) again=$(mkdir "$lock" 2>&1; echo rc$?)" >&2
 	[ -z "${SPEND_DEBUG:-}" ] || echo "DBG $$ lock-acquired tries=$tries tu=$TOOL_USE_ID lines=$(grep -c . "$LEDGER" 2>/dev/null) $(date +%s.%N 2>/dev/null) lockdir=$(ls -ld "$lock" 2>&1)" >&2
 	now_epoch
 	if [ -e "$LEDGER" ] && ! [ -w "$LEDGER" ]; then
