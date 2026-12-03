@@ -298,6 +298,7 @@ settle() {
 		fi
 		sleep 0.1
 	done
+	[ -z "${SPEND_DEBUG:-}" ] || echo "DBG $$ lock-acquired tries=$tries tu=$TOOL_USE_ID lines=$(grep -c . "$LEDGER" 2>/dev/null) $(date +%s.%N 2>/dev/null) lockdir=$(ls -ld "$lock" 2>&1)" >&2
 	now_epoch
 	if [ -e "$LEDGER" ] && ! [ -w "$LEDGER" ]; then
 		rmdir "$lock" 2>/dev/null
@@ -1392,7 +1393,7 @@ pnpm env:box"
 		local payload
 		payload="$(jq -n --arg c "$2" --arg d "$tmp" --arg id "$1" \
 			'{tool_name:"Bash",cwd:$d,tool_input:{command:$c}} + (if $id == "" then {} else {tool_use_id:$id} end)')"
-		printf '%s' "$payload" | env PATH="$tmp/stub:$PATH" HOME="$home" HCLOUD_CONTEXT= HCLOUD_TOKEN= CLAUDE_PROJECT_DIR="$HOOK_ROOT" ALETHIA_APP_DIR= \
+		printf '%s' "$payload" | env PATH="$tmp/stub:$PATH" HOME="$home" HCLOUD_CONTEXT= HCLOUD_TOKEN= CLAUDE_PROJECT_DIR="$HOOK_ROOT" ALETHIA_APP_DIR= SPEND_DEBUG=1 \
 			bash "$self" >/dev/null 2>>"$tmp/stderr"
 	}
 	# both <tool_use_id> <command> — BOTH copies at once, as Claude Code runs parallel hooks
