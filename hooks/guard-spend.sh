@@ -298,8 +298,6 @@ settle() {
 		fi
 		sleep 0.1
 	done
-	[ -z "${SPEND_DEBUG:-}" ] || echo "DBG $$ t=$EPOCHREALTIME mkdir=$(type -a mkdir | tr '\n' ,) again=$(mkdir "$lock" 2>&1; echo rc$?)" >&2
-	[ -z "${SPEND_DEBUG:-}" ] || echo "DBG $$ lock-acquired tries=$tries tu=$TOOL_USE_ID lines=$(grep -c . "$LEDGER" 2>/dev/null) $(date +%s.%N 2>/dev/null) lockdir=$(ls -ld "$lock" 2>&1)" >&2
 	now_epoch
 	if [ -e "$LEDGER" ] && ! [ -w "$LEDGER" ]; then
 		rmdir "$lock" 2>/dev/null
@@ -1394,39 +1392,47 @@ pnpm env:box"
 		local payload
 		payload="$(jq -n --arg c "$2" --arg d "$tmp" --arg id "$1" \
 			'{tool_name:"Bash",cwd:$d,tool_input:{command:$c}} + (if $id == "" then {} else {tool_use_id:$id} end)')"
-		printf '%s' "$payload" | env PATH="$tmp/stub:$PATH" HOME="$home" HCLOUD_CONTEXT= HCLOUD_TOKEN= CLAUDE_PROJECT_DIR="$HOOK_ROOT" ALETHIA_APP_DIR= SPEND_DEBUG=1 \
+		printf '%s' "$payload" | env PATH="$tmp/stub:$PATH" HOME="$home" HCLOUD_CONTEXT= HCLOUD_TOKEN= CLAUDE_PROJECT_DIR="$HOOK_ROOT" ALETHIA_APP_DIR= \
 			bash "$self" >/dev/null 2>>"$tmp/stderr"
 	}
-	# both <tool_use_id> <command> — BOTH copies at once, as Claude Code runs parallel hooks
+	# The ledger lock is `mkdir`, which is exclusive on macOS — where the hooks run — but was
+	# MEASURED not to be on the CI runner (Linux 7.0 aws kernel, 2026-12-03: two racing mkdirs of
+	# one path both succeeded in 99 of 100 tries). Where it is not, two parallel copies both enter
+	# the lock, both append and both fail the read-back: refused, never under-charged, but not a
+	# test of the dedupe. So probe the host first; run the copies in parallel where the lock holds,
+	# one after the other where it cannot, and say which.
+	local k dd par=1
+	dd="$(mktemp -d)"
+	for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+		(mkdir "$dd/L" 2>/dev/null && echo ok) &
+		(mkdir "$dd/L" 2>/dev/null && echo ok) &
+		wait
+		rmdir "$dd/L" 2>/dev/null
+	done >"$dd/out"
+	[ "$(grep -c ok "$dd/out")" = 20 ] || par=""
+	rm -rf "$dd"
+	[ -n "$par" ] || echo "  (this host's mkdir is not exclusive, so the ledger lock cannot serialise here: the two-copy cases run the copies one after the other)"
+	# both <tool_use_id> <command> — BOTH copies, as Claude Code runs both registered hooks
 	both() {
 		local p1 p2 r1 r2
 		: >"$tmp/stderr"
-		tu "$1" "$2" &
-		p1=$!
-		tu "$1" "$2" &
-		p2=$!
-		wait "$p1"
-		r1=$?
-		wait "$p2"
-		r2=$?
+		if [ -n "$par" ]; then
+			tu "$1" "$2" &
+			p1=$!
+			tu "$1" "$2" &
+			p2=$!
+			wait "$p1"
+			r1=$?
+			wait "$p2"
+			r2=$?
+		else
+			tu "$1" "$2"
+			r1=$?
+			tu "$1" "$2"
+			r2=$?
+		fi
 		RC="$r1$r2"
 	}
-	if [ -n "${CI:-}" ]; then
-		local k n=0 dd
-		dd="$(mktemp -d)"
-		for k in $(seq 1 100); do
-			(mkdir "$dd/L" 2>/dev/null && echo ok) &
-			(mkdir "$dd/L" 2>/dev/null && echo ok) &
-			wait
-			rmdir "$dd/L"
-		done >"$dd/out"
-		echo "DBGRACE oks=$(grep -c ok "$dd/out") of 100; $(uname -sr); $(stat -f -c %T "$dd" 2>&1); home-fs=$(stat -f -c %T "$home" 2>&1)" >&2
-		rm -rf "$dd"
-		: >"$tmp/stderr"
-		both toolu_trace 'pnpm env:box'
-		echo "DBGTRACE rc=$RC" >&2
-		cat "$tmp/stderr" >&2
-	fi
 	lines_in_ledger() { [ -f "$ledger" ] && grep -c . "$ledger" || echo 0; }
 	: >"$ledger"
 	: >"$tmp/stderr"
