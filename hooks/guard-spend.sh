@@ -164,7 +164,7 @@ wf_class() {
 		posthog-error-issues.yml | gate-fixme-currency.yml | template-proof-currency.yml | programme.yml | \
 		go-floors-rerecord.yml | e2e-issuer-health.yml | e2e-orphan-reaper.yml | hcloud-zone-probe.yml | \
 		branch-flow-guard.yml | cla.yml | close-on-dev-merge.yml | byo-admission-kind.yml | \
-		spend-report.yml | news-changelog-draft.yml | backup-status.yml | stripe-setup.yml | version-packages.yml | \
+		spend-report.yml | dependabot-overrides-sync.yml | backup-status.yml | stripe-setup.yml | version-packages.yml | \
 		ui-conformance-scoreboard.yml | agent-evals.yml)
 		echo free
 		;;
@@ -349,8 +349,10 @@ nonflag_words() { # NF: words after TOK[0] that are neither flags nor a known fl
 # ── rules ──────────────────────────────────────────────────────────────────────────────────────
 # Anchored at the start of the segment: the program that RUNS must be pnpm/npm/yarn or the script
 # itself — `git commit -m "… pnpm env:box …"` is text, and charging it would be a false spend.
-ENVBOX_RE='^(pnpm|yarn|npm)[[:space:]]([^;&|]*[[:space:]])?env:box([[:space:]]|$)|^((ba)?sh[[:space:]]+)?[^[:space:]]*scripts/env\.sh[[:space:]]+box([[:space:]]|$)'
-TIMER_OFF_RE='^(pnpm|yarn|npm)[[:space:]]([^;&|]*[[:space:]])?env:timer[[:space:]]+off([[:space:]]|$)|^((ba)?sh[[:space:]]+)?[^[:space:]]*scripts/env\.sh[[:space:]]+timer[[:space:]]+off([[:space:]]|$)'
+# The third spelling is the public shim (`bash scripts/harness.sh env:box`), which `pnpm env:*` runs
+# once the in-tree env.sh is gone and which execs this harness's scripts/env.sh (#8567).
+ENVBOX_RE='^(pnpm|yarn|npm)[[:space:]]([^;&|]*[[:space:]])?env:box([[:space:]]|$)|^((ba)?sh[[:space:]]+)?[^[:space:]]*scripts/env\.sh[[:space:]]+box([[:space:]]|$)|^((ba)?sh[[:space:]]+)?[^[:space:]]*scripts/harness\.sh[[:space:]]+env:box([[:space:]]|$)'
+TIMER_OFF_RE='^(pnpm|yarn|npm)[[:space:]]([^;&|]*[[:space:]])?env:timer[[:space:]]+off([[:space:]]|$)|^((ba)?sh[[:space:]]+)?[^[:space:]]*scripts/env\.sh[[:space:]]+timer[[:space:]]+off([[:space:]]|$)|^((ba)?sh[[:space:]]+)?[^[:space:]]*scripts/harness\.sh[[:space:]]+env:timer[[:space:]]+off([[:space:]]|$)'
 LOCAL_E2E_RE='^((ba)?sh[[:space:]]+)?[^[:space:]]*scripts/e2e/(provisioning|keyless-db|registry|secrets)-e2e\.sh'
 # A program that EDITS or REMOVES a file, for the plist/ledger/threshold rules.
 MUTATORS=" rm mv cp sed perl tee truncate unlink shred plutil defaults chmod chflags ln install dd ed ex vi vim nano : "
@@ -1064,6 +1066,11 @@ STUB
 	c 100 'npx pnpm env:box'
 	c 100 'corepack pnpm env:box'
 	c 100 'bash /Users/x/work/app/scripts/env.sh box'
+	# …and from where it lives since #8567: the harness copy, directly or through the public shim
+	c 100 'bash ../harness/scripts/env.sh box'
+	c 100 'bash scripts/harness.sh env:box'
+	c 100 'bash scripts/harness.sh env:box --fresh'
+	c 0 'bash scripts/harness.sh env:status'
 	# boolean inputs are case-insensitive
 	c 1550 'gh workflow run e2e-nightly.yml -f full_bar=TRUE'
 	# gh's global flags before the subcommand (B1)
@@ -1134,6 +1141,8 @@ STUB
 	t block 'hcloud --context alethia-e2e server create --name x' HCLOUD_TOKEN=abc
 	t block 'pnpm env:timer off'
 	t block 'bash scripts/env.sh timer off'
+	t block 'bash ../harness/scripts/env.sh timer off'
+	t block 'bash scripts/harness.sh env:timer off'
 	t block 'ALETHIA_REAP_AFTER_MIN=100000 pnpm env:timer'
 	t block 'export ALETHIA_REAP_AFTER_MIN=9999'
 	t block "sed -i '' 's/ALETHIA_REAP_AFTER_MIN:-90/ALETHIA_REAP_AFTER_MIN:-900/' scripts/env.sh"
