@@ -96,6 +96,15 @@ jobs:
           bash scripts/lib/env-suite-reap-test.sh
           bash scripts/lib/env-allowlist-test.sh
           bash scripts/lib/env-set-test.sh
+      # The box's Go toolchain is read from the APP's go.work, never typed (#4248). This ran in the
+      # app as go_toolchain_test.go until the stack moved here (alethialabs#8567); it needs both this
+      # harness's infra/sandbox and the app checkout above, and fails rather than skips without them.
+      - name: Sandbox box Go toolchain comes from the app's go.work (#4248)
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: |
+          node scripts/lib/box-go-toolchain-test.mjs --self-test
+          node scripts/lib/box-go-toolchain-test.mjs
       - name: Credential broker self-test (names only; no secret is read)
         if: ${{ !cancelled() }}
         working-directory: harness
