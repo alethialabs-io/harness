@@ -36,10 +36,11 @@ locals {
   # and cannot build a runner natively — which is exactly what `pnpm env:runner`
   # (native mode) does.
   #
-  # THE PATTERN MUST CONTAIN NO BACKSLASH. packages/core/compat/go_toolchain_test.go
-  # lifts this regex out of this file verbatim, compiles it with Go's regexp (the same
-  # engine tofu's `regex()` uses) and runs it against go.work, so the extraction is
-  # measured rather than asserted in a comment. Lifting a *quoted* HCL literal means
+  # THE PATTERN MUST CONTAIN NO BACKSLASH. scripts/lib/box-go-toolchain-test.mjs (moved
+  # here from the app's go_toolchain_test.go, alethialabs#8567) lifts this regex out of this
+  # file verbatim, compiles it — refusing any construct RE2 and JavaScript read differently —
+  # and runs it against the app's go.work, so the extraction is measured rather than asserted
+  # in a comment. Lifting a *quoted* HCL literal means
   # re-implementing HCL's escaping, so the test refuses a backslash rather than guess —
   # `[0-9]` and `[.]` say everything `\d` and `\.` would.
   #

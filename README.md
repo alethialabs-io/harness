@@ -33,7 +33,7 @@ loaded by any session.
 | `hooks/` | guard-spend, guard-destroy, guard-merge, guard-worktree, guard-runtime, guard-compose, session-runtime, session-cleanup, `lib/cmdline.sh` | `.claude/hooks/` |
 | `skills/box/` | running the app on the sandbox box (renamed from `dev`) | `.claude/skills/dev/` |
 | `skills/console-prod-qa/`, `skills/foundry/`, `skills/decompose/` | maintainer-only skills | `.claude/skills/` |
-| `skills/alethia-design/` | the Alethia Labs design system skill (copied verbatim at `733ecf74d`, without history; it leaves the public skills marketplace) | `.claude/skills/alethia-design/` |
+| `skills/alethia-design/` | the Alethia Labs design system skill (copied verbatim at `733ecf74d`, without history; it leaves the public skills marketplace) | `.claude/skills/alethia-design/` (since deleted from the app) |
 | `../harness/scripts/env.sh`, `../harness/scripts/box/`, `../harness/scripts/lib/box-paths.sh`, `../harness/infra/sandbox/`, `../harness/.github/workflows/infra-sandbox.yml` | the agents' sandbox box (#8567): its driver (`pnpm env:*` reaches it through the app's `scripts/harness.sh`), the scripts it ships to the box, its self-tests (`scripts/lib/env-*.sh`), its OpenTofu stack and that stack's CI. Copied verbatim at `962b0d6e9`, without history, then made to run from here: `box-paths.sh` finds the app checkout and the state | the same paths (deleted from the app by the #8567 public PR) |
 | `COORDINATION.md` | the board protocol | `.claude/COORDINATION.md` |
 | `PROGRAMME.md` | the MVP programme ledger | `PROGRAMME.md` |
