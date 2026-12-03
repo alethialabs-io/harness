@@ -1411,6 +1411,22 @@ pnpm env:box"
 		r2=$?
 		RC="$r1$r2"
 	}
+	if [ -n "${CI:-}" ]; then
+		local k n=0 dd
+		dd="$(mktemp -d)"
+		for k in $(seq 1 100); do
+			(mkdir "$dd/L" 2>/dev/null && echo ok) &
+			(mkdir "$dd/L" 2>/dev/null && echo ok) &
+			wait
+			rmdir "$dd/L"
+		done >"$dd/out"
+		echo "DBGRACE oks=$(grep -c ok "$dd/out") of 100; $(uname -sr); $(stat -f -c %T "$dd" 2>&1); home-fs=$(stat -f -c %T "$home" 2>&1)" >&2
+		rm -rf "$dd"
+		: >"$tmp/stderr"
+		both toolu_trace 'pnpm env:box'
+		echo "DBGTRACE rc=$RC" >&2
+		cat "$tmp/stderr" >&2
+	fi
 	lines_in_ledger() { [ -f "$ledger" ] && grep -c . "$ledger" || echo 0; }
 	: >"$ledger"
 	: >"$tmp/stderr"
