@@ -191,7 +191,7 @@ wf_class() {
 		ui-conformance-scoreboard.yml | agent-evals.yml | restore-drill-selftest.yml | actions-cache-prune.yml)
 		echo free
 		;;
-	deploy-*.yml | release-cli.yml | release-runner.yml | release-please.yml | publish-cli-release-metadata.yml | \
+	deploy-*.yml | release-cli.yml | release-runner.yml | release-platform.yml | release-please.yml | publish-cli-release-metadata.yml | \
 		mirror-cli.yml | mirror-skills.yml | infra-*.yml | promote.yml | backup-box-setup.yml | release-packages.yml)
 		echo prod
 		;;
