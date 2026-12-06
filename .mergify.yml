@@ -4,12 +4,18 @@
 # is queued automatically, re-tested on top of main in the queue, and squash-merged when `CI required`
 # (.github/workflows/ci.yml: the self-tests and the mutation tests, against the public app at dev)
 # passes. Mergify reads this file from main, so it binds from the first merge after it lands.
+#
+# Outside contributions merge after maintainer review: a PR is queued when its head branch lives in
+# this repository, or when it comes from a fork and a maintainer has applied `maintainer-approved`.
 queue_rules:
   - name: main
     batch_size: 1
     queue_conditions:
       - base = main
       - "-draft"
+      - or:
+          - head-repo-full-name = alethialabs-io/harness
+          - label = maintainer-approved
       - "#review-threads-unresolved = 0"
     merge_conditions:
       - "check-success=CI required"
@@ -20,6 +26,9 @@ pull_request_rules:
     conditions:
       - base = main
       - "-draft"
+      - or:
+          - head-repo-full-name = alethialabs-io/harness
+          - label = maintainer-approved
       - "#review-threads-unresolved = 0"
     actions:
       queue:
