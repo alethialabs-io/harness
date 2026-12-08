@@ -181,4 +181,5 @@ a fix to a guard here takes effect only once this clone has it (`git -C ../harne
 | Running the app, envs, the box | `../harness/skills/box/SKILL.md`, `../harness/infra/sandbox/README.md` |
 | Claiming work, the board, the autonomous loop | `../harness/COORDINATION.md` |
 | Production QA in the maintainer's browser | `../harness/skills/console-prod-qa/SKILL.md` |
+| Populating the prod secret vault (`alethia/prod/env`) — internals generated only if absent, externals merged from an untracked, filled-in copy of the app's `deploy/prod/secrets.local.env.example` | `../harness/scripts/bootstrap-secrets.sh` (run from the app checkout) |
 | Installing, probing and removing this half | `../harness/README.md`, `../harness/install.sh` |
