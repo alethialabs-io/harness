@@ -197,14 +197,13 @@ REAP_PLIST="$HOME/Library/LaunchAgents/io.alethialabs.sandbox-reap.plist"
 # comes back there while still listed (then drop it from this list).
 OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml"
 # Workflows CLASSED BEFORE THEY EXIST in the app: the spec puts the price row ahead of the workflow
-# (H10-0c before H10b and H11), so the first dispatch is never an unpriced one; e2e-sso.yml lands
-# with app #8977, which classes it free in-tree; release-chart.yml (class prod: it publishes the
-# release chart and third-party mirrors to GHCR) lands with app #8982, which classes it in-tree.
-# oneclick-static.yml (class free: the one-click templates' static leg, no cloud) lands with app
-# #9040, which classes it in-tree; the two one-click workflows land with it too.
+# (H10-0c before H10b and H11), so the first dispatch is never an unpriced one. image-hygiene.yml
+# (class free: a report-only image scan on a GitHub-hosted runner, no cloud, no secrets) lands with
+# app #9039, which classes it in-tree. The one-click workflows, e2e-sso.yml and release-chart.yml
+# have landed on the app's dev and are no longer listed here.
 # --self-test accepts each as absent OR present; once a file has landed, its entry here is inert and
 # may be dropped.
-PLANNED_WORKFLOWS="oneclick-aws.yml oneclick-azure.yml oneclick-static.yml selfhost-stack-proof.yml e2e-sso.yml release-chart.yml"
+PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml"
 wf_class() {
 	case "$1" in
 	ci.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
@@ -215,7 +214,7 @@ wf_class() {
 		spend-report.yml | dependabot-overrides-sync.yml | backup-status.yml | stripe-setup.yml | version-packages.yml | \
 		ui-conformance-scoreboard.yml | agent-evals.yml | restore-drill-selftest.yml | actions-cache-prune.yml | \
 		selfhost-static.yml | selfhost-compose.yml | selfhost-release.yml | selfhost-helm.yml | \
-		e2e-sso.yml | oneclick-static.yml)
+		e2e-sso.yml | oneclick-static.yml | image-hygiene.yml)
 		echo free
 		;;
 	deploy-*.yml | release-cli.yml | release-runner.yml | release-platform.yml | release-chart.yml | release-please.yml | publish-cli-release-metadata.yml | \
