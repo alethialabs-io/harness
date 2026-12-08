@@ -143,7 +143,10 @@ scripts/claim-work.sh --class backend      # loop
     (default 5s), re-read the issue's lease comments, and let the lease with the **earliest GitHub-server
     `createdAt`** win (tiebreak: lowest `instance`). Server timestamps are skew-free, so every contender
     computes the *same* winner: the first claimer keeps it, later claimers **cede** (post a `ceded:` comment and
-    re-pick — they do NOT remove the shared `claimed` label/assignee, which the winner also set). `--self-test`
+    re-pick — they do NOT remove the shared `claimed` label/assignee, which the winner also set). Only a
+    **live** lease counts: one followed by a `released:` comment on the issue, or by its own instance's
+    `ceded:` comment, holds nothing, and a claimer with no live lease ahead of it keeps rather than cedes —
+    ceding to a released lease left `claimed` on with no holder (#8275, #8780). `--self-test`
     exercises the winner logic against fixtures; set `ALETHIA_CLAIM_VERIFY_DELAY=0` to disable (same-box-only).
 - **NEVER hand-claim a unit** (assigning `@me` / adding `claimed` by hand): it bypasses BOTH the lock and the
   claim-and-verify, which is exactly how the #842 dup happened. If `claim-work.sh` offers a stale or wrong unit
