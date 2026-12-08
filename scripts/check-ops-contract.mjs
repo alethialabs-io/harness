@@ -131,7 +131,16 @@ function paragraphs(lines) {
 
 /** The sentence around a token, for PATH_GONE. */
 function sentenceAround(line, token) {
-	const i = line.indexOf(token);
+	// The token as a WHOLE token: `scripts/x.sh` must not match inside `../harness/scripts/x.sh`
+	// earlier on the line, or the sentence read is the wrong one (a row naming both the harness copy
+	// and the app path it was deleted from read as "not gone").
+	let i = -1;
+	for (let k = line.indexOf(token); k >= 0; k = line.indexOf(token, k + 1)) {
+		if (k === 0 || !/[A-Za-z0-9_.\/-]/.test(line[k - 1])) {
+			i = k;
+			break;
+		}
+	}
 	if (i < 0) return line;
 	const start = Math.max(0, line.lastIndexOf(". ", i - 1) + 1);
 	const end = line.indexOf(". ", i + token.length);
@@ -195,6 +204,7 @@ if (process.argv.includes("--self-test")) {
 		["--admin is reported", one("Merge with `gh pr merge 1 --admin`.") === 1],
 		["a push to main is reported", one("Then `git push origin main`.") === 1],
 		["a path said to be gone is suppressed", one("The `infra/fleet-aws` stack was retired.") === 0],
+		["a gone path is read at its own occurrence, not inside a longer path", one("Run `../harness/scripts/check-ops-contract.mjs` from here. Its app copy `scripts/check-ops-contract.mjs` was deleted.") === 0],
 		["a fenced block is not read", one("```\npnpm env:nope\n```") === 0],
 		["globs and placeholders are not paths", one("`apps/*/package.json` and `scripts/<x>.sh`") === 0],
 		["an owner/repo name is not a path", one("`alethialabs-io/alethialabs` and `app/alethia-labs-ci`") === 0],
