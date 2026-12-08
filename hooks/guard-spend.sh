@@ -181,6 +181,7 @@ REAP_PLIST="$HOME/Library/LaunchAgents/io.alethialabs.sandbox-reap.plist"
 #            (stripe-setup.yml: Stripe TEST-mode API calls only — test mode bills nothing; a live key is refused)
 #            (agent-evals.yml: a GitHub-hosted runner and a Postgres service container; no cloud, no model, no secrets)
 #            (actions-cache-prune.yml: deletes this repo's own Actions cache entries over the REST API; no cloud)
+#            (e2e-sso.yml: the console and a Keycloak container on a GitHub-hosted runner; no cloud, no secrets)
 #   prod     ships or changes production — free (0); kept as its own class so the table still says
 #            which workflows touch production
 #   nightly  priced from its inputs (C-NIGHTLY)
@@ -195,10 +196,11 @@ REAP_PLIST="$HOME/Library/LaunchAgents/io.alethialabs.sandbox-reap.plist"
 # there in #7970 and no longer exist in the app; --self-test accepts them as absent, and fails if one
 # comes back there while still listed (then drop it from this list).
 OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml"
-# Workflows PRICED BEFORE THEY EXIST in the app: the spec puts the price row ahead of the workflow
-# (H10-0c before H10b and H11), so the first dispatch is never an unpriced one. --self-test accepts
-# each as absent OR present; once a file has landed, its entry here is inert and may be dropped.
-PLANNED_WORKFLOWS="oneclick-aws.yml oneclick-azure.yml selfhost-stack-proof.yml"
+# Workflows CLASSED BEFORE THEY EXIST in the app: the spec puts the price row ahead of the workflow
+# (H10-0c before H10b and H11), so the first dispatch is never an unpriced one; e2e-sso.yml lands
+# with app #8977, which classes it free in-tree. --self-test accepts each as absent OR present;
+# once a file has landed, its entry here is inert and may be dropped.
+PLANNED_WORKFLOWS="oneclick-aws.yml oneclick-azure.yml selfhost-stack-proof.yml e2e-sso.yml"
 wf_class() {
 	case "$1" in
 	ci.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
@@ -208,7 +210,8 @@ wf_class() {
 		branch-flow-guard.yml | cla.yml | close-on-dev-merge.yml | byo-admission-kind.yml | \
 		spend-report.yml | dependabot-overrides-sync.yml | backup-status.yml | stripe-setup.yml | version-packages.yml | \
 		ui-conformance-scoreboard.yml | agent-evals.yml | restore-drill-selftest.yml | actions-cache-prune.yml | \
-		selfhost-static.yml | selfhost-compose.yml | selfhost-release.yml | selfhost-helm.yml)
+		selfhost-static.yml | selfhost-compose.yml | selfhost-release.yml | selfhost-helm.yml | \
+		e2e-sso.yml)
 		echo free
 		;;
 	deploy-*.yml | release-cli.yml | release-runner.yml | release-platform.yml | release-please.yml | publish-cli-release-metadata.yml | \
