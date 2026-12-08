@@ -105,19 +105,51 @@ lease_body() { # <branch>
 . scripts/lib/board-pr.sh
 
 # claim_winner <window_start_epoch>: read a `gh issue view --json comments` payload on STDIN and
-# print the instance whose lease comment has the EARLIEST server createdAt within the window
-# (tiebreak: lexicographically-smallest instance). Empty when no in-window lease exists. Using
+# print the instance whose LIVE lease comment has the EARLIEST server createdAt within the window
+# (tiebreak: lexicographically-smallest instance). Empty when no live in-window lease exists. Using
 # GitHub's server timestamps (not the client-stamped `stamped_at`) makes the winner skew-free, so
 # every contender computes the SAME winner: the true first claimer always sees itself earliest and
 # keeps; every later claimer sees someone earlier and cedes — no double-keep.
+#
+# A lease is LIVE only if nothing after it gave it up. Two comments do that:
+#   - `released:` — `--release <n>` took the claimed label off and handed the unit back. It voids
+#     EVERY lease before it on the issue: once the label is gone nobody holds the unit, whoever
+#     stamped those leases. Without this, `--release` followed by an immediate re-claim (inside
+#     ALETHIA_CLAIM_WINDOW) found the released lease earliest, ceded to an instance that had already
+#     given the unit back, and left `claimed` on with no holder — the unit vanished from the board
+#     (#8275 and #8780, both 2026-12-08).
+#   - `ceded: <instance> yields` — that instance lost a round and walked away; its lease is not a
+#     holder either.
+# "After" is (server createdAt, position in the comments array): GitHub lists comments in creation
+# order, so the position breaks a same-second tie between a release and the re-claim that follows it.
 claim_winner() { # <window_start_epoch>  (comments JSON on stdin)
   jq -r --argjson ws "$1" '
-    [ .comments[]?
-      | select(.body | startswith("```lease"))
-      | { c: (.createdAt | fromdateiso8601),
-          i: ((.body | capture("instance: (?<x>[^\r\n]+)").x) // "") }
-      | select(.c >= $ws and .i != "") ]
+    [ .comments // [] | to_entries[]
+      | { k: [(.value.createdAt | fromdateiso8601), .key], b: (.value.body // "") } ] as $all
+    | [ $all[] | select(.b | startswith("released:")) | .k ] as $released
+    | [ $all[] | select(.b | startswith("ceded: "))
+        | { k, i: ((.b | capture("^ceded: (?<x>[^ ]+) yields").x) // "") }
+        | select(.i != "") ] as $ceded
+    | [ $all[]
+      | select(.b | startswith("```lease"))
+      | { k, c: .k[0], i: ((.b | capture("instance: (?<x>[^\r\n]+)").x) // "") }
+      | select(.c >= $ws and .i != "")
+      | . as $l
+      | select(([ $released[] | select(. > $l.k) ] | length) == 0)
+      | select(([ $ceded[] | select(.i == $l.i and .k > $l.k) ] | length) == 0) ]
     | sort_by(.c, .i) | (.[0].i // "")'
+}
+
+# cede_verdict <window_start_epoch> <me>: comments JSON on stdin; prints `keep` or `cede <winner>`.
+# The cede path leaves the SHARED `claimed` label on for the winner, so it may only be taken when
+# there IS a live winner other than me. Every other answer — my lease earliest, or no live lease at
+# all (every in-window lease released or ceded, a read that returned nothing) — is `keep`: the claim
+# this run just stamped is then the only holder the label can have, and ceding would leave `claimed`
+# on with nobody behind it (#8275, #8780).
+cede_verdict() { # <window_start_epoch> <me>  (comments JSON on stdin)
+  local w
+  w="$(claim_winner "$1")" || w=""
+  if [ -n "$w" ] && [ "$w" != "$2" ]; then printf 'cede %s' "$w"; else printf 'keep'; fi
 }
 
 # READY_JQ: the autonomous ready filter, applied to `gh issue list --json number,title,labels`.
@@ -173,6 +205,17 @@ run_self_test() {
   _a "box-A" "$(printf '%s' '{"comments":[{"createdAt":"2026-07-20T10:00:02Z","body":"```lease\ninstance: box-B\n```"},{"createdAt":"2026-07-20T10:00:02Z","body":"```lease\ninstance: box-A\n```"}]}' | claim_winner "$ws")" "same-second tie -> lowest instance"
   _a "box-A" "$(printf '%s' '{"comments":[{"createdAt":"2026-01-01T00:00:00Z","body":"```lease\ninstance: box-OLD\n```"},{"createdAt":"2026-07-20T10:00:03Z","body":"```lease\ninstance: box-A\n```"}]}' | claim_winner "$ws")" "out-of-window (stale) lease ignored"
   _a "" "$(printf '%s' '{"comments":[{"createdAt":"2026-07-20T10:00:00Z","body":"just a normal comment"}]}' | claim_winner "$ws")" "no lease -> empty"
+
+  # A `released:` comment voids every lease before it — the #8275/#8780 regression: --release, then an
+  # immediate re-claim inside the window, found the released (now dead) lease earliest and ceded to it.
+  _a "box-A" "$(printf '%s' '{"comments":[{"createdAt":"2026-07-20T10:00:00Z","body":"```lease\ninstance: box-DEAD\n```"},{"createdAt":"2026-07-20T10:00:10Z","body":"released: box-DEAD gave #1 back unfinished"},{"createdAt":"2026-07-20T10:00:15Z","body":"```lease\ninstance: box-A\n```"}]}' | claim_winner "$ws")" "released lease is not a holder: re-claim after --release wins"
+  _a "keep" "$(printf '%s' '{"comments":[{"createdAt":"2026-07-20T10:00:00Z","body":"```lease\ninstance: box-DEAD\n```"},{"createdAt":"2026-07-20T10:00:10Z","body":"released: box-DEAD gave #1 back unfinished"},{"createdAt":"2026-07-20T10:00:15Z","body":"```lease\ninstance: box-A\n```"}]}' | cede_verdict "$ws" box-A)" "re-claimer after --release KEEPS, never cedes to the released instance"
+  _a "box-A" "$(printf '%s' '{"comments":[{"createdAt":"2026-07-20T10:00:10Z","body":"```lease\ninstance: box-0DEAD\n```"},{"createdAt":"2026-07-20T10:00:10Z","body":"released: box-0DEAD gave #1 back"},{"createdAt":"2026-07-20T10:00:10Z","body":"```lease\ninstance: box-A\n```"}]}' | claim_winner "$ws")" "same-second release: comment order decides which leases it voids"
+  _a "" "$(printf '%s' '{"comments":[{"createdAt":"2026-07-20T10:00:00Z","body":"```lease\ninstance: box-DEAD\n```"},{"createdAt":"2026-07-20T10:00:10Z","body":"released: box-DEAD gave #1 back"}]}' | claim_winner "$ws")" "only a released lease -> no winner"
+  _a "box-B" "$(printf '%s' '{"comments":[{"createdAt":"2026-07-20T10:00:00Z","body":"```lease\ninstance: box-DEAD\n```"},{"createdAt":"2026-07-20T10:00:05Z","body":"released: box-DEAD gave #1 back"},{"createdAt":"2026-07-20T10:00:08Z","body":"```lease\ninstance: box-B\n```"},{"createdAt":"2026-07-20T10:00:09Z","body":"```lease\ninstance: box-A\n```"}]}' | claim_winner "$ws")" "earliest-wins still holds among leases after the release"
+  _a "cede box-B" "$(printf '%s' '{"comments":[{"createdAt":"2026-07-20T10:00:08Z","body":"```lease\ninstance: box-B\n```"},{"createdAt":"2026-07-20T10:00:09Z","body":"```lease\ninstance: box-A\n```"}]}' | cede_verdict "$ws" box-A)" "a live earlier lease still makes a later claimer cede"
+  _a "box-A" "$(printf '%s' '{"comments":[{"createdAt":"2026-07-20T10:00:01Z","body":"```lease\ninstance: box-B\n```"},{"createdAt":"2026-07-20T10:00:04Z","body":"ceded: box-B yields #1 to box-Z (concurrent cross-box claim)"},{"createdAt":"2026-07-20T10:00:06Z","body":"```lease\ninstance: box-A\n```"}]}' | claim_winner "$ws")" "an instance that ceded is not a holder"
+  _a "keep" "$(printf '%s' '{"comments":[]}' | cede_verdict "$ws" box-A)" "no live lease at all -> keep (never cede to nobody)"
 
   # board_pr_links — the keyword discrimination behind Guard 1/1b (scripts/lib/board-pr.sh). Pinned
   # offline because the regex is where this silently regresses: too narrow and a live PR stops being
@@ -490,10 +533,13 @@ while [ "$i" -lt "$count" ]; do
   # claimed before me, CEDE. Note: the `claimed` label + assignee are SHARED (all instances are the
   # same GitHub user), so a ceder must NOT remove them — that would un-claim the winner. Just record
   # the cede and re-pick; the leftover lease is harmless (never the earliest, so never wins a round).
+  # Ceding is refused unless cede_verdict names a LIVE winning lease: a lease followed by a
+  # `released:` comment is not a holder, and ceding to one left `claimed` on with no holder.
   if [ "${VERIFY_DELAY}" -gt 0 ]; then
     sleep "$VERIFY_DELAY"
-    winner="$(gh issue view "$cand" --json comments | claim_winner "$((start_epoch - WINDOW))")"
-    if [ -n "$winner" ] && [ "$winner" != "$INSTANCE" ]; then
+    verdict="$(gh issue view "$cand" --json comments | cede_verdict "$((start_epoch - WINDOW))" "$INSTANCE")" || verdict="keep"
+    if [ "${verdict%% *}" = "cede" ]; then
+      winner="${verdict#cede }"
       gh issue comment "$cand" --body "ceded: $INSTANCE yields #$cand to $winner (concurrent cross-box claim; earliest lease wins). Left the shared claimed label/assignee in place — the winner holds them." >/dev/null 2>&1 || true
       echo "⚠ #$cand was concurrently claimed by $winner — ceding, re-picking…" >&2
       continue
