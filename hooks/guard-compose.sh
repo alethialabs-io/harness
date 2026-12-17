@@ -72,6 +72,9 @@ fi
 # rather than a separate one per guard. Must be exported before `claude` starts.
 [ "${ALETHIA_LOCAL_DEV:-}" = "1" ] && exit 0
 
+# A compose command handed to `ssh` runs on the remote box, not on this Mac (2026-12-17).
+printf '%s' "$cmd" | grep -Eq '(^|[[:space:];&|])ssh[[:space:]][^|;&]*docker(-|[[:space:]]+)compose' && exit 0
+
 # Searching for the string is not running it.
 printf '%s' "$cmd" | grep -Eq '^[[:space:]]*(grep|egrep|rg|ag|sed|awk|cat|echo|printf|head|tail|jq)\b' && exit 0
 

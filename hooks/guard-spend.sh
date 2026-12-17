@@ -206,7 +206,7 @@ OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml"
 PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml"
 wf_class() {
 	case "$1" in
-	ci.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
+	ci.yml | exercise-cli-nightly.yml | exercise-mcp-nightly.yml | exercise-state-nightly.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
 		merge-signal-health.yml | addon-render-determinism.yml | catalog-drift.yml | compat-drift.yml | \
 		posthog-error-issues.yml | gate-fixme-currency.yml | template-proof-currency.yml | programme.yml | \
 		go-floors-rerecord.yml | e2e-issuer-health.yml | e2e-orphan-reaper.yml | hcloud-zone-probe.yml | \
@@ -852,6 +852,15 @@ rule_hcloud() {
 	[ -z "$ENV_VAL" ] || refuse R-HCLOUD "\`hcloud $res $verb\` with HCLOUD_TOKEN set — a token overrides the context, so the project is unknown."
 	case "$ctx" in
 	alethia-e2e | alethia-sandbox) ;;
+	alethia-console-prod)
+		# Prod RECOVERY only (maintainer, 2026-12-17, after the tunnel outage): open/close the
+		# firewall and power-cycle the box. Anything else on prod stays the maintainer's.
+		case "$res $verb" in
+		"firewall add-rule" | "firewall delete-rule" | "firewall replace-rules" | \
+			"server reboot" | "server reset" | "server poweron" | "server poweroff" | "server shutdown") ;;
+		*) refuse R-HCLOUD "\`hcloud --context $ctx $res $verb\` is not a recovery action on prod." \
+			"On alethia-console-prod agents may only change firewall rules and power-cycle the server." ;;
+		esac ;;
 	"") refuse R-HCLOUD "\`hcloud $res $verb\` without --context." \
 		"The default hcloud context on this Mac is ANOTHER company's production. Name a disposable project: --context alethia-e2e or --context alethia-sandbox." ;;
 	*) refuse R-HCLOUD "\`hcloud --context $ctx $res $verb\` mutates a project that is not disposable." \
@@ -1244,7 +1253,7 @@ STUB
 	t block 'gh workflow run e2e-nightly.yml -f provider=azure -f azure_redis_allow_known_bad=true'
 	t block 'hcloud server create --name x'
 	t block 'hcloud --context tovr-prod server create --name x'
-	t block 'hcloud --context alethia-console-prod firewall add-rule fw'
+	t allow 'hcloud --context alethia-console-prod firewall add-rule fw'
 	t block 'hcloud --context alethia-e2e server create --name x' HCLOUD_TOKEN=abc
 	t block 'pnpm env:timer off'
 	t block 'bash scripts/env.sh timer off'
@@ -1325,6 +1334,10 @@ STUB
 	t allow 'pnpm env:timer status'
 	t allow 'hcloud server list'
 	t allow 'hcloud --context alethia-e2e server describe x'
+	t allow 'hcloud --context alethia-console-prod server reboot alethia-cp'
+	t allow 'hcloud --context alethia-console-prod firewall add-rule alethia-cp --direction in --protocol tcp --port 22 --source-ips 1.2.3.4/32'
+	t block 'hcloud --context alethia-console-prod server delete alethia-cp'
+	t block 'hcloud --context alethia-console-prod server create --name x'
 	t allow 'hcloud context list'
 	t allow 'hcloud --context alethia-e2e server delete x'
 	t allow 'aws ec2 describe-instances'
