@@ -1088,6 +1088,11 @@ STUB
 	t allow 'gh -R alethialabs-io/alethialabs pr merge 1700 --merge --match-head-commit aaa1700'
 	t allow 'gh pr merge 1700 --merge --match-head-commit aaa1700 -R alethialabs-io/alethialabs'
 	t block 'gh pr merge 1700 --merge --match-head-commit aaa1700'   # not in the cwd's repo → unresolvable
+	# a wrapper command in front is judged as the bare command (#56)
+	t block 'timeout 60 gh -R alethialabs-io/alethialabs pr merge 1601 --merge'
+	t block 'time -p gh -R alethialabs-io/alethialabs pr merge 1601 --merge'
+	t block 'A=1 B="x y" gh -R alethialabs-io/alethialabs pr merge 1601 --merge'
+	t allow 'timeout -k 5 60 gh -R alethialabs-io/alethialabs pr merge 1700 --merge --match-head-commit aaa1700'
 
 	# ── the public repo's main is still promotion-only (e): green, pinned, --merge — and refused ──
 	t block 'gh pr merge 1602 --merge --match-head-commit aaa1602'

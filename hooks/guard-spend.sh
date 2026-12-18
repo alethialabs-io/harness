@@ -1229,6 +1229,32 @@ STUB
 	# gh's global flags before the subcommand (B1)
 	c 1550 'gh -R alethialabs-io/alethialabs workflow run e2e-nightly.yml -f full_bar=true'
 	c 50 'gh --repo=o/r workflow run e2e-nightly.yml'
+	# A wrapper command in front is priced exactly like the bare command (#56: `timeout 60 gh
+	# workflow run …` dispatched a run and appended NO ledger line). Every spelling below must charge
+	# what the bare hetzner full bar charges — in every segment of a chain, not only the first.
+	local _w _bare='gh workflow run e2e-nightly.yml --ref dev -f provider=hetzner -f full_bar=true'
+	c 1550 "$_bare"
+	for _w in 'timeout 60' 'timeout 1.5m' 'timeout -s KILL 60' 'timeout --signal=TERM -k 5 60' \
+		'timeout --preserve-status --foreground -v 60' 'timeout $T' 'gtimeout 60' \
+		'nice' 'nice -n 10' 'nice -n10' 'nice -10' 'nice --adjustment=5' 'nohup' 'command' 'command --' \
+		'env' 'env FOO=bar' 'env -i FOO=bar BAZ=1' 'env -u GH_TOKEN' 'env -- FOO=1' 'time' 'time -p' \
+		'caffeinate' 'caffeinate -i' 'caffeinate -dims' 'caffeinate -t 600' 'caffeinate -it 600' \
+		'stdbuf -oL' 'stdbuf -o L' 'FOO=bar' 'A=1 B="x y"' 'sudo -E' 'sudo -u bob' 'exec' \
+		'nohup timeout 60' 'FOO=1 env BAR=2 nice -n 5 timeout -k 5 60 caffeinate -i command'; do
+		c 1550 "$_w $_bare"
+		c 1550 "cd /tmp && $_w $_bare"
+		c 1550 "true; $_w $_bare 2>&1 | tail -3"
+	done
+	# …and a credit-funded dispatch behind one is still RECORDED, at 0 (the issue's own command)
+	: >"$ledger"
+	run 'timeout 60 gh workflow run e2e-nightly.yml --ref dev -f provider=azure -f full_bar=true'
+	if [ "$RC" = 0 ] && grep -q '"cents":0,.*"rule":"C-CREDIT"' "$ledger"; then pass=$((pass + 1)); else
+		bad "timeout 60 + a credit-funded dispatch is allowed AND recorded as C-CREDIT (rc=$RC, ledger: $(head -c 200 "$ledger"))"
+	fi
+	: >"$ledger"
+	# a lookup runs nothing, and a wrapper with no program after it is not a command
+	c 0 'command -v gh'
+	c 0 'timeout 60'
 	# gh run rerun is priced from the run it reruns
 	c 100 'gh run rerun 104 --failed'
 	c 150 'gh run rerun 104'

@@ -2443,6 +2443,11 @@ JSON
 	bk gh-api 1 "$wt" 'gh --hostname github.com -R o/r api -X DELETE repos/o/r/rulesets/1'
 	bk gh-release 0 "$wt" 'gh -R o/r release list'
 	t allow "$wt" 'gh --repo o/r pr view 12'
+	# a wrapper command in front is judged as the bare command (#56)
+	t block "$wt" 'timeout 60 gh --repo o/r secret delete FOO'
+	t block "$wt" 'time -p gh --repo o/r secret delete FOO'
+	t block "$wt" 'A=1 B="x y" gh --repo o/r secret delete FOO'
+	t block "$wt" 'nice -n 5 caffeinate -i env -u X gh --repo o/r secret delete FOO'
 	# a full URL is the same path; a graphql body from a file cannot be read
 	bk gh-repo 1 "$wt" 'gh api -X DELETE https://api.github.com/repos/o/r'
 	bk gh-api 1 "$wt" 'gh api -X DELETE https://ghe.example.com/api/v3/repos/o/r/rulesets/2'

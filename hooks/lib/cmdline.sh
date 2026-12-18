@@ -14,8 +14,10 @@
 #   `&&`, `||`, `;`, `|`, `&` and newlines — INCLUDING inside quotes, the same deliberate choice guard-runtime.sh makes, so
 #   `sh -c "git push origin main"` still yields a segment that starts with `git push`. Each segment
 #   is then normalised: leading `VAR=value` assignments are recorded (SEG_ENV) and stripped, and the
-#   wrapper words `sudo env xargs command builtin exec nohup time then do else if while ! { (` and a
-#   `sh|bash|zsh -c` prefix are peeled off, so what remains starts with the program that runs.
+#   wrapper words `sudo env xargs command builtin exec nohup time timeout gtimeout nice caffeinate
+#   stdbuf then do else if while ! { (` — each with its own flags, flag values and (for `timeout`)
+#   its DURATION (#56) — and a `sh|bash|zsh -c` prefix are peeled off, so what remains starts with
+#   the program that runs. `command -v|-V X` is a lookup and is left as it is.
 #
 #   gh's global flags are skipped before the subcommand is read (cmdline_gh_globals), so a gh
 #   command with global flags before the subcommand is judged as the same command without them.
@@ -212,6 +214,36 @@ cmdline_split() {
 	done <<<"$s"
 }
 
+# _cmdline_peel_opts "<flags that take a value>" — strip a wrapper's own options from the front of
+# the CALLER's `seg` (bash locals are dynamically scoped): every `-…` word, the next word too when
+# the flag is one of the listed value-taking ones written without `=`, or a cluster of single
+# letters ending in one (`caffeinate -dit 60`), and a `--` end-of-options marker. A value-taking
+# flag MISSING from a list leaves its value as the "program" — the behaviour before #56, never a
+# looser one; a switch wrongly listed would swallow the program, so lists name only known ones.
+_cmdline_peel_opts() {
+	local vals=" $1 " w f
+	while :; do
+		seg="${seg#"${seg%%[![:space:]]*}"}"
+		case "$seg" in
+		-*) ;;
+		*) return 0 ;;
+		esac
+		w="${seg%%[[:space:]]*}"
+		seg="${seg#"$w"}"
+		[ "$w" = -- ] && return 0
+		case "$w" in *=*) continue ;; esac
+		f="$w"
+		# a cluster `-dit` takes a value when its LAST letter does (`-t`)
+		case "$w" in -[A-Za-z][A-Za-z]*) [[ "$w" =~ ^-[A-Za-z]+$ ]] && f="-${w: -1}" ;; esac
+		case "$vals" in *" $f "*)
+			seg="${seg#"${seg%%[![:space:]]*}"}"
+			w="${seg%%[[:space:]]*}"
+			seg="${seg#"$w"}"
+			;;
+		esac
+	done
+}
+
 # cmdline_normalise <segment> — sets SEG (the runnable remainder), TOK (its words with quote
 # characters removed — a guard compares NAMES, `"main"` must equal main) and SEG_ENV
 # (newline-separated NAME=value assignments that prefixed it).
@@ -223,23 +255,75 @@ cmdline_normalise() {
 		first="${seg%%[[:space:]]*}"
 		rest="${seg#"$first"}"
 		case "$first" in
-		then | do | else | elif | if | while | until | '{' | '!' | '(' | command | builtin | exec | nohup | time)
+		then | do | else | elif | if | while | until | '{' | '!' | '(' | builtin)
 			seg="$rest"
 			continue
 			;;
-		sudo | env | xargs)
+		# Wrapper commands that run the rest of the line as a program (#56: `timeout 60 gh workflow
+		# run …` dispatched a priced run with no ledger line). Each peels its own flags — and the
+		# value of a flag that takes one — so what remains starts with the program it runs.
+		command)
 			seg="$rest"
-			# the wrapper's own flags (`env -i`, `sudo -E`, `xargs -0`), and nothing else
-			while :; do
-				seg="${seg#"${seg%%[![:space:]]*}"}"
-				case "$seg" in
-				-*)
-					w="${seg%%[[:space:]]*}"
-					seg="${seg#"$w"}"
-					;;
-				*) break ;;
-				esac
-			done
+			# `command -v X` / `-V X` LOOKS X up and runs nothing: left as it was (TOK[0] = the flag)
+			r="${seg#"${seg%%[![:space:]]*}"}"
+			case "$r" in -v[[:space:]]* | -V[[:space:]]* | -v | -V) break ;; esac
+			_cmdline_peel_opts ""
+			continue
+			;;
+		nohup)
+			seg="$rest"
+			continue
+			;;
+		time)
+			seg="$rest"
+			# @mut wrapper-peel
+			_cmdline_peel_opts "-f -o --format --output"
+			continue
+			;;
+		exec)
+			seg="$rest"
+			_cmdline_peel_opts "-a"
+			continue
+			;;
+		sudo)
+			seg="$rest"
+			# the wrapper's own flags (`sudo -E`) and the values of those that take one (`sudo -u bob`)
+			_cmdline_peel_opts "-u -g -U -C -D -p --user --group --other-user --chdir --prompt"
+			continue
+			;;
+		env)
+			seg="$rest"
+			_cmdline_peel_opts "-u -C -P --unset --chdir"
+			continue
+			;;
+		xargs)
+			seg="$rest"
+			_cmdline_peel_opts "-n -I -J -L -P -R -S -s -d -E -a --max-args --max-procs --delimiter --arg-file"
+			continue
+			;;
+		nice)
+			seg="$rest"
+			_cmdline_peel_opts "-n --adjustment"
+			continue
+			;;
+		caffeinate)
+			seg="$rest"
+			_cmdline_peel_opts "-t -w"
+			continue
+			;;
+		stdbuf)
+			seg="$rest"
+			_cmdline_peel_opts "-i -o -e --input --output --error"
+			continue
+			;;
+		timeout | gtimeout)
+			seg="$rest"
+			_cmdline_peel_opts "-s --signal -k --kill-after"
+			# …then the DURATION, whatever it is spelled as (`60`, `1.5m`, `$T`)
+			seg="${seg#"${seg%%[![:space:]]*}"}"
+			w="${seg%%[[:space:]]*}"
+			# @mut timeout-duration
+			seg="${seg#"$w"}"
 			continue
 			;;
 		sh | bash | zsh | dash)
@@ -258,6 +342,18 @@ cmdline_normalise() {
 		[A-Za-z_]*=*)
 			name="${first%%=*}"
 			case "$name" in *[!A-Za-z0-9_]*) break ;; esac
+			# a quoted value with a space in it (`B="x y" gh …`) runs to its closing quote, or the
+			# rest of the value would be read as the program (#56)
+			r="${first#*=}"
+			case "$r" in \"* | \'*)
+				w="${r:0:1}"
+				if { [ "${#r}" = 1 ] || [ "${r: -1}" != "$w" ]; } && [[ "$rest" == *"$w"* ]]; then
+					first="$first${rest%%"$w"*}$w"
+					# @mut assign-quoted
+					rest="${rest#*"$w"}"
+				fi
+				;;
+			esac
 			SEG_ENV="$SEG_ENV$first"$'\n'
 			seg="$rest"
 			continue
