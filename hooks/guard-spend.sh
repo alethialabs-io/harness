@@ -92,7 +92,7 @@
 #                      disposable VMs (cx33, EUR 0.0136/h gross; cpx32 fallback, EUR 0.0569/h) for one
 #                      to two hours each, deleted by the run (scripts/ci/selfhost-hcloud-vm.sh). Under
 #                      EUR 0.25 a run in fact; priced at the editions spec's EUR 1.00 (section 7).
-#   C-BROWSER-AGENT 700 × runs   `gh workflow run browser-agent-acceptance.yml` (app #9619): an agent drives
+#   C-BROWSERAGENT 700 × runs   `gh workflow run browser-agent-acceptance.yml` (app #9619): an agent drives
 #                      sign-up → receipt in Chromium `runs` times (input, default 3 → 2100). About EUR 7 a
 #                      run, mostly Anthropic API tokens (capped per run by its max_usd_per_run input), plus
 #                      a few cents of Hetzner that are NOT attributed to the Hetzner sub-budget. A runs
@@ -229,7 +229,7 @@ REAP_PLIST="$HOME/Library/LaunchAgents/io.alethialabs.sandbox-reap.plist"
 #   drill    C-DRILL
 #   selfhost C-SELFHOST
 #   credit   C-CREDIT — runs only on a credit-funded cloud (aws/azure), whatever its inputs
-#   browseragent C-BROWSER-AGENT
+#   browseragent C-BROWSERAGENT
 #
 # The table matches a workflow by FILE NAME, so it also prices a dispatch or rerun of the same file
 # in alethialabs-io/ops (`gh workflow run restore-drill.yml --repo alethialabs-io/ops`). These moved
@@ -704,7 +704,7 @@ rule_workflow() {
 			# @mut-sub browser-runs s/runs="\$\{a#runs=\}"/runs=3/
 			case "$a" in runs=[1-9] | runs=[1-9][0-9]) runs="${a#runs=}" ;; esac
 		done
-		charge C-BROWSER-AGENT $((700 * runs)) "" "gh workflow run $file (runs=$runs × EUR 7)"
+		charge C-BROWSERAGENT $((700 * runs)) "" "gh workflow run $file (runs=$runs × EUR 7)"
 		return 0
 	fi
 	if [ "$class" = byomysql ]; then
@@ -889,7 +889,7 @@ rule_rerun() {
 		gh_lookup jobs run view "$id" ${RERUN_REPO:+-R "$RERUN_REPO"} --json jobs --jq '.jobs[].name' ||
 			refuse R-RERUN "could not list the jobs of run $id, so the rerun cannot be priced: $GH_ERR"
 		[[ "$jobs" =~ \(([1-9][0-9]?)×[[:space:]]*consecutive\) ]] && bruns="${BASH_REMATCH[1]}"
-		charge C-BROWSER-AGENT $((700 * bruns)) "" "gh run rerun $id ($wf, runs=$bruns × EUR 7)"
+		charge C-BROWSERAGENT $((700 * bruns)) "" "gh run rerun $id ($wf, runs=$bruns × EUR 7)"
 		return 0
 		;;
 	esac
@@ -954,7 +954,7 @@ rule_gh() {
 			# the nightly's provider is among the unread inputs: hetzner, its default, is the conservative read
 			nightly) charge C-NIGHTLY 50 hetzner "gh api …/workflows/$f/dispatches (floor)" ;;
 			ai) charge C-AI 10 "" "gh api …/workflows/$f/dispatches" ;;
-			browseragent) charge C-BROWSER-AGENT 2100 "" "gh api …/workflows/$f/dispatches (runs unread: the default 3)" ;;
+			browseragent) charge C-BROWSERAGENT 2100 "" "gh api …/workflows/$f/dispatches (runs unread: the default 3)" ;;
 			byomysql) charge C-BYOMYSQL 200 "" "gh api …/workflows/$f/dispatches" ;;
 			drill) charge C-DRILL 100 "" "gh api …/workflows/$f/dispatches" ;;
 			selfhost) charge C-SELFHOST 100 hetzner "gh api …/workflows/$f/dispatches" ;;
@@ -1292,7 +1292,7 @@ STUB
 	# not Hetzner's: it is allowed with the Hetzner cap already full
 	printf '{"ts":%s,"cents":1800,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$(date +%s)" >"$ledger"
 	run 'gh workflow run browser-agent-acceptance.yml'
-	[ "$RC" = 0 ] && grep -q '"rule":"C-BROWSER-AGENT".*"provider":""' "$ledger" && pass=$((pass + 1)) ||
+	[ "$RC" = 0 ] && grep -q '"rule":"C-BROWSERAGENT".*"provider":""' "$ledger" && pass=$((pass + 1)) ||
 		bad "a browser-agent run is not counted against the Hetzner cap (rc=$RC): $(cat "$tmp/stderr")"
 	: >"$ledger"
 	c 200 'gh workflow run byo-users-managed-mysql.yml'
