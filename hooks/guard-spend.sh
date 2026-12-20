@@ -247,7 +247,7 @@ OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml"
 PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml"
 wf_class() {
 	case "$1" in
-	ci.yml | exercise-cli-nightly.yml | exercise-mcp-nightly.yml | exercise-state-nightly.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
+	ci.yml | exercise-cli-nightly.yml | exercise-plan-sweep.yml | exercise-mcp-nightly.yml | exercise-state-nightly.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
 		merge-signal-health.yml | addon-render-determinism.yml | catalog-drift.yml | compat-drift.yml | \
 		posthog-error-issues.yml | gate-fixme-currency.yml | template-proof-currency.yml | programme.yml | \
 		go-floors-rerecord.yml | e2e-issuer-health.yml | e2e-orphan-reaper.yml | hcloud-zone-probe.yml | \
