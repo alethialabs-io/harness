@@ -92,12 +92,13 @@
 #                      disposable VMs (cx33, EUR 0.0136/h gross; cpx32 fallback, EUR 0.0569/h) for one
 #                      to two hours each, deleted by the run (scripts/ci/selfhost-hcloud-vm.sh). Under
 #                      EUR 0.25 a run in fact; priced at the editions spec's EUR 1.00 (section 7).
-#   C-BROWSERAGENT 700 × runs   `gh workflow run browser-agent-acceptance.yml` (app #9619): an agent drives
+#   C-BROWSER-AGENT 700 × runs   `gh workflow run browser-agent-acceptance.yml` (app #9619): an agent drives
 #                      sign-up → receipt in Chromium `runs` times (input, default 3 → 2100). About EUR 7 a
 #                      run, mostly Anthropic API tokens (capped per run by its max_usd_per_run input), plus
 #                      a few cents of Hetzner that are NOT attributed to the Hetzner sub-budget. A runs
-#                      value the guard cannot read as a positive number is priced at the default 3. A
-#                      rerun is priced the same, with `runs` read from its job's name ("(N× consecutive)").
+#                      value outside 1–99 (0, non-numeric, unreadable) is priced at the default 3. A
+#                      rerun is C-RERUN 2100 (the run object carries no inputs); a raw `gh api` dispatch
+#                      2100 + C-UNKNOWN 100.
 #   C-LOCALE2E  1500   scripts/e2e/{provisioning,keyless-db,registry,secrets}-e2e.sh run locally:
 #                      the same real-cloud applies as one heavy nightly leg. Attributed to Hetzner when
 #                      the command names hetzner.
@@ -229,7 +230,7 @@ REAP_PLIST="$HOME/Library/LaunchAgents/io.alethialabs.sandbox-reap.plist"
 #   drill    C-DRILL
 #   selfhost C-SELFHOST
 #   credit   C-CREDIT — runs only on a credit-funded cloud (aws/azure), whatever its inputs
-#   browseragent C-BROWSERAGENT
+#   browseragent C-BROWSER-AGENT
 #
 # The table matches a workflow by FILE NAME, so it also prices a dispatch or rerun of the same file
 # in alethialabs-io/ops (`gh workflow run restore-drill.yml --repo alethialabs-io/ops`). These moved
@@ -704,7 +705,7 @@ rule_workflow() {
 			# @mut-sub browser-runs s/runs="\$\{a#runs=\}"/runs=3/
 			case "$a" in runs=[1-9] | runs=[1-9][0-9]) runs="${a#runs=}" ;; esac
 		done
-		charge C-BROWSERAGENT $((700 * runs)) "" "gh workflow run $file (runs=$runs × EUR 7)"
+		charge C-BROWSER-AGENT $((700 * runs)) "" "gh workflow run $file (runs=$runs × EUR 7)"
 		return 0
 	fi
 	if [ "$class" = byomysql ]; then
@@ -884,12 +885,8 @@ rule_rerun() {
 		return 0
 		;;
 	browseragent)
-		# The run object carries no inputs; its job's name says how many runs: "(N× consecutive)".
-		local bruns=3
-		gh_lookup jobs run view "$id" ${RERUN_REPO:+-R "$RERUN_REPO"} --json jobs --jq '.jobs[].name' ||
-			refuse R-RERUN "could not list the jobs of run $id, so the rerun cannot be priced: $GH_ERR"
-		[[ "$jobs" =~ \(([1-9][0-9]?)×[[:space:]]*consecutive\) ]] && bruns="${BASH_REMATCH[1]}"
-		charge C-BROWSERAGENT $((700 * bruns)) "" "gh run rerun $id ($wf, runs=$bruns × EUR 7)"
+		# The run object carries no inputs: priced at the default runs=3.
+		charge C-RERUN 2100 "" "gh run rerun $id ($wf, the default runs=3 × EUR 7)"
 		return 0
 		;;
 	esac
@@ -954,7 +951,7 @@ rule_gh() {
 			# the nightly's provider is among the unread inputs: hetzner, its default, is the conservative read
 			nightly) charge C-NIGHTLY 50 hetzner "gh api …/workflows/$f/dispatches (floor)" ;;
 			ai) charge C-AI 10 "" "gh api …/workflows/$f/dispatches" ;;
-			browseragent) charge C-BROWSERAGENT 2100 "" "gh api …/workflows/$f/dispatches (runs unread: the default 3)" ;;
+			browseragent) charge C-BROWSER-AGENT 2100 "" "gh api …/workflows/$f/dispatches (runs unread: the default 3)" ;;
 			byomysql) charge C-BYOMYSQL 200 "" "gh api …/workflows/$f/dispatches" ;;
 			drill) charge C-DRILL 100 "" "gh api …/workflows/$f/dispatches" ;;
 			selfhost) charge C-SELFHOST 100 hetzner "gh api …/workflows/$f/dispatches" ;;
@@ -1191,8 +1188,6 @@ case "$*" in
 *actions/runs/118*) echo ".github/workflows/oneclick-azure.yml workflow_dispatch" ;;
 *actions/runs/119*) echo ".github/workflows/browser-agent-acceptance.yml workflow_dispatch" ;;
 *actions/runs/120*) echo ".github/workflows/browser-agent-acceptance.yml workflow_dispatch" ;;
-"run view 119 "*) echo 'Agent drives sign-up → receipt (5× consecutive)' ;;
-"run view 120 "*) echo 'Agent drives sign-up → receipt' ;;
 *actions/runs/106*) echo '{"message":"Not Found","documentation_url":"x","status":"404"}'; echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
 "run view 104 "*)
 	printf '1\tsuccess\tResolve dimension\n5551\tfailure\tProvision + verify + teardown (real cloud) (hetzner)\n'
@@ -1287,12 +1282,17 @@ STUB
 	c 2100 'gh workflow run browser-agent-acceptance.yml -f runs=$N' # unreadable: the default
 	c 2200 'gh workflow run browser-agent-acceptance.yml --json'
 	c 2200 'gh api -X POST repos/o/r/actions/workflows/browser-agent-acceptance.yml/dispatches -f ref=dev'
-	c 3500 'gh run rerun 119'
+	c 2100 'gh run rerun 119'
 	c 2100 'gh run rerun 120 --failed'
+	c 2100 'gh workflow run browser-agent-acceptance.yml -f runs=0'
+	c 2100 'gh workflow run browser-agent-acceptance.yml -f runs=100'
+	c 2100 'gh workflow run browser-agent-acceptance.yml -f runs=many'
+	c 7700 'gh workflow run browser-agent-acceptance.yml -f runs=11'
+	t block 'gh workflow run browser-agent-acceptance.yml -f runs=99' # EUR 693, over the EUR 80
 	# not Hetzner's: it is allowed with the Hetzner cap already full
 	printf '{"ts":%s,"cents":1800,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$(date +%s)" >"$ledger"
 	run 'gh workflow run browser-agent-acceptance.yml'
-	[ "$RC" = 0 ] && grep -q '"rule":"C-BROWSERAGENT".*"provider":""' "$ledger" && pass=$((pass + 1)) ||
+	[ "$RC" = 0 ] && grep -q '"rule":"C-BROWSER-AGENT".*"provider":""' "$ledger" && pass=$((pass + 1)) ||
 		bad "a browser-agent run is not counted against the Hetzner cap (rc=$RC): $(cat "$tmp/stderr")"
 	: >"$ledger"
 	c 200 'gh workflow run byo-users-managed-mysql.yml'
@@ -1829,7 +1829,7 @@ mutation_test() {
 	trap 'rm -rf "$dir"' EXIT
 	mkdir -p "$dir/lib"
 	cp "${self%/*}/lib/cmdline.sh" "$dir/lib/"
-	ids="$(grep -vE '^[[:space:]]*#' "$self" | grep -oE '(refuse|charge) [RC]-[A-Z0-9]+' | awk '{print $2}' | sort -u)"
+	ids="$(grep -vE '^[[:space:]]*#' "$self" | grep -oE '(refuse|charge) [RC]-[A-Z0-9]+(-[A-Z0-9]+)*' | awk '{print $2}' | sort -u)"
 	for id in $ids; do
 		copy="$dir/guard-spend.sh"
 		sed -E "s/(refuse|charge) $id( |\$)/true $id\\2/g" "$self" >"$copy"
