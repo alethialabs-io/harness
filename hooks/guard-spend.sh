@@ -72,14 +72,18 @@
 #   C-BYOMYSQL   200   `gh workflow run byo-users-managed-mysql.yml` — one Aurora MySQL db.t4g.medium
 #                      and one RDS MySQL db.t4g.micro for about an hour, created and deleted by the
 #                      run (#6536). Under USD 0.10 in fact; priced high on purpose.
-#   C-CREDIT       0   `gh workflow run e2e-nightly.yml -f provider=<p>` where <p> is a CREDIT-FUNDED
-#                      cloud (CREDIT_FUNDED_PROVIDERS below: azure, aws), whatever its other inputs.
-#                      Maintainer ruling 2026-12-12: those runs draw on cloud credits (the Azure
-#                      sponsorship subscription; AWS credits), not on money, so they no longer use
-#                      the EUR budget, which exists to keep REAL spend low (Hetzner, GCP). It is
-#                      still charged at 0 so the ledger shows every dispatch. Only an EXPLICIT
-#                      `provider=` input counts: the input's default is hetzner, and a rerun is
-#                      priced as before, because the run lookup cannot see the dispatch's inputs.
+#   C-CREDIT       0   every action that spends only on a CREDIT-FUNDED cloud (CREDIT_FUNDED_PROVIDERS
+#                      below: azure, aws): `gh workflow run e2e-nightly.yml -f provider=aws|azure`
+#                      whatever its other inputs; the credit-funded legs of a multi-provider run
+#                      (cli_demo_grid reaches hetzner, aws, gcp and azure: aws and azure are free, the
+#                      run is priced on hetzner and gcp only); oneclick-aws.yml, oneclick-azure.yml and
+#                      selfhost-stack-proof.yml (its `clouds` input offers only aws, azure or both), by
+#                      dispatch, raw `gh api` dispatch or rerun, with no C-UNKNOWN surcharge (no input
+#                      can move them off those clouds); and a rerun of an e2e-nightly Provision job
+#                      whose name ends in (aws) or (azure). Maintainer rulings 2026-12-12 and
+#                      2026-12-20: Azure and AWS each hold more than USD 1k of credits, so they have NO
+#                      weekly budget. Still charged at 0 so the ledger shows every such run. Only an
+#                      EXPLICIT `provider=` input counts: the input's default is hetzner.
 #   C-DRILL      100   `gh workflow run restore-drill.yml` — one spot instance in the alethia-backup AWS
 #                      account for about an hour (60 GB gp3, one public IPv4), terminated by the run
 #                      and by its own maximum lifetime (infra/backup-account/README.md "Cost": under
@@ -88,16 +92,15 @@
 #                      disposable VMs (cx33, EUR 0.0136/h gross; cpx32 fallback, EUR 0.0569/h) for one
 #                      to two hours each, deleted by the run (scripts/ci/selfhost-hcloud-vm.sh). Under
 #                      EUR 0.25 a run in fact; priced at the editions spec's EUR 1.00 (section 7).
-#   C-ONECLICK   100   `gh workflow run oneclick-aws.yml|oneclick-azure.yml|selfhost-stack-proof.yml` — a
-#                      one-click template (CloudFormation / ARM) or a direct-mode self-host stack applied
-#                      for real, asserted and torn down (editions-selfhost-h9-h11 spec, section 2.3 D8 and
-#                      section 3 D7). The measured shape is about 45 minutes of one 8 GiB VM: EUR 0.07–0.10
-#                      at list price. A teardown that fails is caught by the next run's sweep or within
-#                      three hours, and three hours of that VM is about EUR 0.30. EUR 1 is C-SELFHOST's
-#                      figure for the same shape, so the two are priced alike. Priced BEFORE the workflows
-#                      exist (PLANNED_WORKFLOWS below), so no dispatch can ever be the unpriced first one.
+#   C-BROWSER-AGENT 700 × runs   `gh workflow run browser-agent-acceptance.yml` (app #9619): an agent drives
+#                      sign-up → receipt in Chromium `runs` times (input, default 3 → 2100). About EUR 7 a
+#                      run, mostly Anthropic API tokens (capped per run by its max_usd_per_run input), plus
+#                      a few cents of Hetzner that are NOT attributed to the Hetzner sub-budget. A runs
+#                      value the guard cannot read as a positive number is priced at the default 3. A
+#                      rerun is priced the same, with `runs` read from its job's name ("(N× consecutive)").
 #   C-LOCALE2E  1500   scripts/e2e/{provisioning,keyless-db,registry,secrets}-e2e.sh run locally:
-#                      the same real-cloud applies as one heavy nightly leg.
+#                      the same real-cloud applies as one heavy nightly leg. Attributed to Hetzner when
+#                      the command names hetzner.
 #   C-HCLOUD     100   `hcloud --context alethia-e2e|alethia-sandbox <resource> create` — the
 #                      same order of cost as one sandbox bring-up.
 #   C-UNKNOWN    100   a dispatch the guard cannot price from its inputs — a workflow not in the
@@ -114,24 +117,43 @@
 #                      create; az aks create, vm create, postgres|mysql flexible-server create, redis
 #                      create; aliyun cs|ecs|rds Create*/create-* and ecs RunInstances|run-instances. An
 #                      estimate of a day of a managed cluster/database/NAT left running; every other
-#                      cloud command (reads AND other writes) is free.
+#                      cloud command (reads AND other writes) is free. The aws and az creates are
+#                      C-CREDIT at 0 since 2026-12-20 (AWS and Azure credits); gcloud and aliyun stay
+#                      at 500.
 #   C-RERUN            `gh run rerun <id>` — the run's workflow is looked up over the REST API and
 #                      priced from the same table: free → 0, prod → 0, e2e-ai → 10,
 #                      byo-users-managed-mysql → 200, restore-drill → 100, selfhost-nightly → 100,
-#                      oneclick-aws|oneclick-azure|selfhost-stack-proof → 100, not in the table → 100
-#                      (C-UNKNOWN). An
+#                      oneclick-aws|oneclick-azure|selfhost-stack-proof → 0 (C-CREDIT), not in the
+#                      table → 100 (C-UNKNOWN). An
 #                      e2e-nightly rerun is charged per "Provision" job it runs again (all of them;
 #                      only the failed ones with --failed; the one named with --job): 50 for a
 #                      SCHEDULED run (the floor is the only scheduled dimension) and 1550 for a
 #                      dispatched one, because a run object carries no inputs and a dispatch may
-#                      have been heavy. A rerun with no run id, or whose lookup fails, is refused
-#                      (R-RERUN).
+#                      have been heavy. The job's provider is read from its name's trailing
+#                      "(<provider>)": an aws or azure job is C-CREDIT, a name with none is taken as
+#                      hetzner (the default provider). A rerun with no run id, or whose lookup fails,
+#                      is refused (R-RERUN).
+#
+# ── THE HETZNER SUB-BUDGET (maintainer ruling 2026-12-20) ──────────────────────────────────────
+# Hetzner is real money, so it has its own cap INSIDE the EUR 80 envelope: HETZNER_WEEKLY_CAP_CENTS
+# (EUR 18, about USD 20) per rolling 7 days, summed over ledger lines attributed to Hetzner. A
+# charge that would take that sum over the cap is refused (R-HETZNER), whatever the EUR 80 total.
+# Attributed to Hetzner: env:box (C-BOX), a disposable hcloud create (C-HCLOUD), selfhost-nightly
+# (C-SELFHOST, two hcloud VMs), an e2e-nightly with provider hetzner or no provider (C-NIGHTLY) and
+# the hetzner leg of a cli_demo_grid, and the hetzner Provision jobs of a nightly rerun. A Hetzner
+# full bar is priced 1550, so ONE fits in a week. New ledger lines carry a "provider" field (empty
+# when the charge is not attributed to one cloud); a line without the field (written before
+# 2026-12-20) is attributed from its rule: C-BOX, C-HCLOUD, C-SELFHOST and C-NIGHTLY count as
+# Hetzner (the nightly's provider was not recorded, and hetzner is its default), as does a C-RERUN
+# of e2e-nightly or selfhost-nightly. Over-attributing is the conservative direction.
 #
 # ── ALWAYS REFUSED ──────────────────────────────────────────────────────────────────────────────
-# The maintainer's ruling (2026-11-22): the ONLY spend refusal is the budget itself, plus the rules
+# The maintainer's ruling (2026-11-22): the ONLY spend refusal is the budget itself (and, since
+# 2026-12-20, its Hetzner sub-budget), plus the rules
 # that keep the budget and its reaper honest, plus wrong-account protection. Anything else an
 # instructed agent does is priced (above) or free (below), never refused.
 #   R-BUDGET     a charge that would take the rolling 7-day total over the budget.
+#   R-HETZNER    a charge that would take the rolling 7-day Hetzner sum over HETZNER_WEEKLY_CAP_CENTS.
 #   R-LEDGER     writing, moving or deleting the ledger (that would reset the budget), or a ledger
 #                that cannot be read, written, appended to or read back while charging.
 #   R-REAP       anything that stops the box being reaped: `env:box` without the LaunchAgent,
@@ -169,9 +191,15 @@
 
 SPEND_BUDGET_EUR_7D=80
 SPEND_WINDOW_SEC=604800
-# Clouds whose e2e-nightly dispatches run on credits, not money (C-CREDIT, ruling 2026-12-12).
-# Removing one puts its runs back on the EUR budget.
+# Clouds whose runs draw on credits, not money (C-CREDIT, rulings 2026-12-12 and 2026-12-20: Azure
+# and AWS each hold more than USD 1k, so they have no weekly budget). Removing one puts its runs
+# back on the EUR budget.
 CREDIT_FUNDED_PROVIDERS="azure aws"
+# The Hetzner sub-budget (ruling 2026-12-20: under USD 20 a week on Hetzner). Cents per rolling 7
+# days, inside the EUR 80 envelope. A constant, like the budget: raising it is a reviewed PR.
+HETZNER_WEEKLY_CAP_CENTS=1800
+
+is_credit() { case " $CREDIT_FUNDED_PROVIDERS " in *" $1 "*) [ -n "$1" ] ;; *) return 1 ;; esac; }
 
 _self="${BASH_SOURCE[0]}"
 case "$_self" in */*) HOOK_DIR="${_self%/*}" ;; *) HOOK_DIR="." ;; esac
@@ -200,7 +228,8 @@ REAP_PLIST="$HOME/Library/LaunchAgents/io.alethialabs.sandbox-reap.plist"
 #   byomysql C-BYOMYSQL
 #   drill    C-DRILL
 #   selfhost C-SELFHOST
-#   oneclick C-ONECLICK
+#   credit   C-CREDIT — runs only on a credit-funded cloud (aws/azure), whatever its inputs
+#   browseragent C-BROWSER-AGENT
 #
 # The table matches a workflow by FILE NAME, so it also prices a dispatch or rerun of the same file
 # in alethialabs-io/ops (`gh workflow run restore-drill.yml --repo alethialabs-io/ops`). These moved
@@ -214,7 +243,7 @@ OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml"
 # have landed on the app's dev and are no longer listed here.
 # --self-test accepts each as absent OR present; once a file has landed, its entry here is inert and
 # may be dropped.
-PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml"
+PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml"
 wf_class() {
 	case "$1" in
 	ci.yml | exercise-cli-nightly.yml | exercise-mcp-nightly.yml | exercise-state-nightly.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
@@ -235,10 +264,13 @@ wf_class() {
 		;;
 	e2e-nightly.yml) echo nightly ;;
 	e2e-ai-nightly.yml) echo ai ;;
+	browser-agent-acceptance.yml) echo browseragent ;;
 	byo-users-managed-mysql.yml) echo byomysql ;;
 	restore-drill.yml) echo drill ;;
 	selfhost-nightly.yml) echo selfhost ;;
-	oneclick-aws.yml | oneclick-azure.yml | selfhost-stack-proof.yml) echo oneclick ;;
+	# The one-click templates and the direct-mode stack proof apply on AWS and Azure only.
+	# @mut-sub credit-oneclick s/echo credit/echo selfhost/
+	oneclick-aws.yml | oneclick-azure.yml | selfhost-stack-proof.yml) echo credit ;;
 	*) echo unknown ;;
 	esac
 }
@@ -250,23 +282,41 @@ now_epoch() {
 	NOW="$(date +%s)"
 }
 
-# window_cents — sets WINDOW_CENTS: the sum of every charge in the last 7 days. FAILS (1) when the
+# window_cents — sets WINDOW_CENTS: the sum of every charge in the last 7 days, and HETZNER_CENTS:
+# the part of it attributed to Hetzner (see THE HETZNER SUB-BUDGET above). FAILS (1) when the
 # ledger exists and cannot be read, or holds a line that does not parse — the caller refuses then:
 # reading an unreadable ledger as "empty" is how a budget stops being enforced without a sign.
 window_cents() {
+	local out
 	WINDOW_CENTS=0
+	HETZNER_CENTS=0
 	[ -e "$LEDGER" ] || return 0
 	[ -r "$LEDGER" ] || return 1
-	WINDOW_CENTS="$(awk -v since=$((NOW - SPEND_WINDOW_SEC)) '
+	out="$(awk -v since=$((NOW - SPEND_WINDOW_SEC)) '
 		/^[[:space:]]*$/ { next }
 		!/"ts":[0-9]+/ || !/"cents":[0-9]+/ { bad++; next }
 		{
 			ts = $0; sub(/.*"ts":/, "", ts); sub(/[^0-9].*/, "", ts)
 			c = $0; sub(/.*"cents":/, "", c); sub(/[^0-9].*/, "", c)
-			if (ts + 0 >= since) s += c
+			if (ts + 0 < since) next
+			s += c
+			if ($0 ~ /"provider":"/) {
+				p = $0; sub(/.*"provider":"/, "", p); sub(/".*/, "", p)
+			} else {
+				# A line from before the provider field: attribute it from its rule and action.
+				r = $0; sub(/.*"rule":"/, "", r); sub(/".*/, "", r)
+				if ($0 !~ /"rule":"/) r = ""
+				p = ""
+				# @mut-sub hetzner-legacy s/"hetzner"/""/
+				if (r ~ /^C-(BOX|HCLOUD|SELFHOST|NIGHTLY)$/) p = "hetzner"
+				if (r == "C-RERUN" && $0 ~ /(e2e|selfhost)-nightly/) p = "hetzner"
+			}
+			if (p == "hetzner") h += c
 		}
-		END { if (bad) exit 3; print s + 0 }' "$LEDGER" 2>/dev/null)" || return 1
-	case "$WINDOW_CENTS" in '' | *[!0-9]*) return 1 ;; esac
+		END { if (bad) exit 3; print s + 0, h + 0 }' "$LEDGER" 2>/dev/null)" || return 1
+	WINDOW_CENTS="${out%% *}"
+	HETZNER_CENTS="${out#* }"
+	case "$WINDOW_CENTS$HETZNER_CENTS" in '' | *[!0-9]*) return 1 ;; esac
 	return 0
 }
 
@@ -285,8 +335,18 @@ refuse() { # <rule-id> <what> [why]
 }
 
 CHARGES=()
-charge() { # <rule-id> <cents> <label>
-	CHARGES+=("$1|$2|$3")
+charge() { # <rule-id> <cents> <provider ("" = not one cloud's)> <label>
+	CHARGES+=("$1|$2|$3|$4")
+}
+# split_charge <entry> — sets CH_ID, CH_CENTS, CH_PROV, CH_LABEL (the label may itself hold a `|`).
+split_charge() {
+	local r="$1"
+	CH_ID="${r%%|*}"
+	r="${r#*|}"
+	CH_CENTS="${r%%|*}"
+	r="${r#*|}"
+	CH_PROV="${r%%|*}"
+	CH_LABEL="${r#*|}"
 }
 
 json_str() { # escape for a JSON string, no fork
@@ -315,11 +375,11 @@ tool_use_id() {
 settle() {
 	[ ${#CHARGES[@]} -gt 0 ] || return 0
 	tool_use_id
-	local c id cents label total=0 desc=""
+	local c total=0 htotal=0 desc=""
 	for c in "${CHARGES[@]}"; do
-		cents="${c#*|}"
-		cents="${cents%%|*}"
-		total=$((total + cents))
+		split_charge "$c"
+		total=$((total + CH_CENTS))
+		[ "$CH_PROV" = hetzner ] && htotal=$((htotal + CH_CENTS))
 	done
 	mkdir -p "$LEDGER_DIR" 2>/dev/null
 	if ! [ -d "$LEDGER_DIR" ] || ! [ -w "$LEDGER_DIR" ]; then
@@ -356,21 +416,32 @@ settle() {
 	# do not re-run the budget check against a total that already includes this charge.
 	if [ -n "$TOOL_USE_ID" ] && [ -f "$LEDGER" ] && grep -qF "\"tool_use\":\"$TOOL_USE_ID\"}" "$LEDGER" 2>/dev/null; then
 		rmdir "$lock" 2>/dev/null
+		# The other copy may be the app's OLDER in-tree guard, which knows no Hetzner cap. Its line is
+		# already in HETZNER_CENTS (attributed from its rule), so a Hetzner charge that leaves the sum
+		# over the cap is refused here, whichever copy appended.
+		if [ "$htotal" -gt 0 ] && [ "$HETZNER_CENTS" -gt "$HETZNER_WEEKLY_CAP_CENTS" ]; then
+			# @mut dedupe-hetzner
+			refuse R-HETZNER "this command spends EUR $(eur "$htotal") on Hetzner, and the rolling 7-day Hetzner total including it is EUR $(eur "$HETZNER_CENTS"), over the cap of EUR $(eur "$HETZNER_WEEKLY_CAP_CENTS") (maintainer ruling 2026-12-20)." \
+				"Another registered copy of this guard already recorded the charge. AWS and Azure run on credits with no weekly cap: prove it there."
+		fi
 		echo "guard-spend: this tool call ($TOOL_USE_ID) is already charged — another registered copy of this guard recorded it; not charged again." >&2
 		# @mut dedupe
 		return 0
 	fi
 	local budget=$((SPEND_BUDGET_EUR_7D * 100)) after=$((WINDOW_CENTS + total)) before_cents="$WINDOW_CENTS"
+	local hafter=$((HETZNER_CENTS + htotal))
+	for c in "${CHARGES[@]}"; do
+		split_charge "$c"
+		desc="$desc
+    $CH_LABEL — EUR $(eur "$CH_CENTS") ($CH_ID${CH_PROV:+, $CH_PROV})"
+	done
+	if [ "$htotal" -gt 0 ] && [ "$hafter" -gt "$HETZNER_WEEKLY_CAP_CENTS" ]; then
+		rmdir "$lock" 2>/dev/null
+		refuse R-HETZNER "this command spends EUR $(eur "$htotal") on Hetzner:$desc" \
+			"Rolling 7-day Hetzner total EUR $(eur "$HETZNER_CENTS") + EUR $(eur "$htotal") = EUR $(eur "$hafter"), over the Hetzner cap of EUR $(eur "$HETZNER_WEEKLY_CAP_CENTS") (about USD 20; maintainer ruling 2026-12-20). A Hetzner full bar is priced EUR 15.50, so only one fits a week. AWS and Azure run on credits with no weekly cap: prove it there (-f provider=aws|azure), or wait for the oldest Hetzner charge to leave the window (pnpm spend:status)."
+	fi
 	if [ "$after" -gt "$budget" ]; then
 		rmdir "$lock" 2>/dev/null
-		for c in "${CHARGES[@]}"; do
-			id="${c%%|*}"
-			label="${c##*|}"
-			cents="${c#*|}"
-			cents="${cents%%|*}"
-			desc="$desc
-    $label — EUR $(eur "$cents") ($id)"
-		done
 		refuse R-BUDGET "this command costs EUR $(eur "$total"):$desc" \
 			"Rolling 7-day total EUR $(eur "$WINDOW_CENTS") + EUR $(eur "$total") = EUR $(eur "$after"), over the EUR ${SPEND_BUDGET_EUR_7D} budget."
 	fi
@@ -378,13 +449,12 @@ settle() {
 	utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	session="${CLAUDE_CODE_SESSION_ID:-${CODEX_SESSION_ID:-}}"
 	for c in "${CHARGES[@]}"; do
-		id="${c%%|*}"
-		label="${c##*|}"
-		cents="${c#*|}"
-		cents="${cents%%|*}"
-		# tool_use stays the LAST field: dedupe matches it anchored at the end of the line.
-		if ! printf '{"ts":%s,"utc":"%s","cents":%s,"eur":"%s","rule":"%s","action":"%s","session":"%s","cwd":"%s","tool_use":"%s"}\n' \
-			"$NOW" "$utc" "$cents" "$(eur "$cents")" "$id" "$(json_str "$label")" "$(json_str "$session")" "$(json_str "$CWD")" "$TOOL_USE_ID" >>"$LEDGER" 2>/dev/null; then
+		split_charge "$c"
+		# tool_use stays the LAST field: dedupe matches it anchored at the end of the line. provider
+		# is written on every new line (empty when no one cloud's) so the Hetzner sum never has to
+		# guess it from the rule again.
+		if ! printf '{"ts":%s,"utc":"%s","cents":%s,"eur":"%s","rule":"%s","action":"%s","provider":"%s","session":"%s","cwd":"%s","tool_use":"%s"}\n' \
+			"$NOW" "$utc" "$CH_CENTS" "$(eur "$CH_CENTS")" "$CH_ID" "$(json_str "$CH_LABEL")" "$(json_str "$CH_PROV")" "$(json_str "$session")" "$(json_str "$CWD")" "$TOOL_USE_ID" >>"$LEDGER" 2>/dev/null; then
 			rmdir "$lock" 2>/dev/null
 			# @mut ledger-append
 			refuse R-LEDGER "could not append this charge to $LEDGER (a full disk, or the file vanished), so it cannot be recorded. Nothing was run."
@@ -398,7 +468,7 @@ settle() {
 		refuse R-LEDGER "the charge did not read back from $LEDGER (expected EUR $(eur $((before_cents + total))), read EUR $(eur "${WINDOW_CENTS:-0}")). Nothing was run."
 	fi
 	rmdir "$lock" 2>/dev/null
-	echo "guard-spend: charged EUR $(eur "$total") — rolling 7-day total EUR $(eur "$after") of EUR ${SPEND_BUDGET_EUR_7D}." >&2
+	echo "guard-spend: charged EUR $(eur "$total") — rolling 7-day total EUR $(eur "$after") of EUR ${SPEND_BUDGET_EUR_7D}; Hetzner EUR $(eur "$hafter") of EUR $(eur "$HETZNER_WEEKLY_CAP_CENTS")." >&2
 }
 
 # ── helpers ────────────────────────────────────────────────────────────────────────────────────
@@ -470,7 +540,7 @@ rule_box() {
 		[ -f "$REAP_PLIST" ] ||
 			refuse R-REAP "\`env:box\` with no reap LaunchAgent installed ($REAP_PLIST is missing)." \
 				"Install the idle reaper first — pnpm env:timer — so a forgotten box dies within 90 minutes instead of billing all month."
-		charge C-BOX 100 "env:box (sandbox bring-up)"
+		charge C-BOX 100 hetzner "env:box (sandbox bring-up)"
 	fi
 	return 0
 }
@@ -581,7 +651,7 @@ rule_workflow() {
 		;;
 	esac
 	if [ -z "$wf" ]; then
-		charge C-UNKNOWN 100 "gh workflow run (no workflow the guard can read)"
+		charge C-UNKNOWN 100 "" "gh workflow run (no workflow the guard can read)"
 		return 0
 	fi
 	local file="$wf"
@@ -591,7 +661,7 @@ rule_workflow() {
 		file="$(wf_file_for_name "$wf")"
 		;;
 	*)
-		charge C-UNKNOWN 100 "gh workflow run $wf (numeric workflow id, not priceable)"
+		charge C-UNKNOWN 100 "" "gh workflow run $wf (numeric workflow id, not priceable)"
 		return 0
 		;;
 	esac
@@ -600,13 +670,18 @@ rule_workflow() {
 	case "$class" in
 	free | prod) return 0 ;;
 	unknown)
-		charge C-UNKNOWN 100 "gh workflow run $wf (not in guard-spend.sh's workflow table)"
+		charge C-UNKNOWN 100 "" "gh workflow run $wf (not in guard-spend.sh's workflow table)"
 		return 0
 		;;
 	esac
+	# A credit-only workflow runs on aws/azure whatever its inputs: free, and no surcharge.
+	if [ "$class" = credit ]; then
+		charge C-CREDIT 0 "" "gh workflow run $file (aws/azure only, credit-funded)"
+		return 0
+	fi
 	# Inputs on stdin cannot be read: surcharge, then price the -f inputs that ARE visible as usual.
 	case " $SEG " in *" --json"*)
-		charge C-UNKNOWN 100 "gh workflow run $file --json (inputs on stdin, unread)"
+		charge C-UNKNOWN 100 "" "gh workflow run $file --json (inputs on stdin, unread)"
 		;;
 	esac
 	# collect the -f/-F inputs
@@ -620,27 +695,32 @@ rule_workflow() {
 		esac
 	done
 	if [ "$class" = ai ]; then
-		charge C-AI 10 "gh workflow run $file"
+		charge C-AI 10 "" "gh workflow run $file"
+		return 0
+	fi
+	if [ "$class" = browseragent ]; then
+		local runs=3
+		for a in "${inputs[@]}"; do
+			# @mut-sub browser-runs s/runs="\$\{a#runs=\}"/runs=3/
+			case "$a" in runs=[1-9] | runs=[1-9][0-9]) runs="${a#runs=}" ;; esac
+		done
+		charge C-BROWSER-AGENT $((700 * runs)) "" "gh workflow run $file (runs=$runs × EUR 7)"
 		return 0
 	fi
 	if [ "$class" = byomysql ]; then
-		charge C-BYOMYSQL 200 "gh workflow run $file"
+		charge C-BYOMYSQL 200 "" "gh workflow run $file"
 		return 0
 	fi
 	if [ "$class" = drill ]; then
-		charge C-DRILL 100 "gh workflow run $file"
+		charge C-DRILL 100 "" "gh workflow run $file"
 		return 0
 	fi
 	if [ "$class" = selfhost ]; then
-		charge C-SELFHOST 100 "gh workflow run $file"
-		return 0
-	fi
-	if [ "$class" = oneclick ]; then
-		charge C-ONECLICK 100 "gh workflow run $file"
+		charge C-SELFHOST 100 hetzner "gh workflow run $file"
 		return 0
 	fi
 	# nightly
-	local heavy=0 keyless=0 providers=1 names="" maxcfg=0 provider=""
+	local heavy=0 keyless=0 grid=0 names="" maxcfg=0 provider=""
 	for a in "${inputs[@]}"; do
 		k="${a%%=*}"
 		v="${a#*=}"
@@ -669,7 +749,7 @@ rule_workflow() {
 			;;
 		cli_demo_grid=true)
 			heavy=$((heavy + 1))
-			providers=4
+			grid=1
 			names="$names $k"
 			;;
 		keyless_db=?*)
@@ -681,17 +761,21 @@ rule_workflow() {
 			;;
 		esac
 	done
-	# C-CREDIT (see the table at the top): an explicit credit-funded provider costs no money.
-	case " $CREDIT_FUNDED_PROVIDERS " in
-	*" $provider "*)
-		if [ -n "$provider" ]; then
-			charge C-CREDIT 0 "gh workflow run e2e-nightly.yml (provider=$provider, credit-funded:${names:- floor only})"
-			return 0
+	# The providers the run reaches: cli_demo_grid ignores `provider` and runs four; otherwise the
+	# one named, or the input's default, hetzner. Each is priced on its own: a credit-funded one is
+	# C-CREDIT at 0, a paid one C-NIGHTLY attributed to it, and the floor goes to the first paid one.
+	local plist p cents floor=50
+	if [ "$grid" = 1 ]; then plist="hetzner aws gcp azure"; else plist="${provider:-hetzner}"; fi
+	for p in $plist; do
+		# @mut-sub credit-nightly s/is_credit "\$p"/false/
+		if is_credit "$p"; then
+			charge C-CREDIT 0 "$p" "gh workflow run e2e-nightly.yml (provider=$p, credit-funded:${names:- floor only})"
+			continue
 		fi
-		;;
-	esac
-	local cents=$((50 + heavy * 1500 * providers + keyless * 300 * providers))
-	charge C-NIGHTLY "$cents" "gh workflow run e2e-nightly.yml (floor + $heavy heavy + $keyless keyless × $providers provider(s):${names:- none})"
+		cents=$((floor + heavy * 1500 + keyless * 300))
+		charge C-NIGHTLY "$cents" "$p" "gh workflow run e2e-nightly.yml (provider=$p: $([ "$floor" = 0 ] || echo 'floor + ')$heavy heavy + $keyless keyless:${names:- none})"
+		floor=0
+	done
 }
 
 wf_file_for_name() { # <workflow name> — print the file whose `name:` it is (or the name back)
@@ -776,23 +860,36 @@ rule_rerun() {
 	case "$cls" in
 	free | prod) return 0 ;;
 	unknown)
-		charge C-UNKNOWN 100 "gh run rerun $id ($wf, not in guard-spend.sh's workflow table)"
+		charge C-UNKNOWN 100 "" "gh run rerun $id ($wf, not in guard-spend.sh's workflow table)"
 		return 0
 		;;
 	ai)
-		charge C-RERUN 10 "gh run rerun $id ($wf)"
+		charge C-RERUN 10 "" "gh run rerun $id ($wf)"
 		return 0
 		;;
 	byomysql)
-		charge C-RERUN 200 "gh run rerun $id ($wf)"
+		charge C-RERUN 200 "" "gh run rerun $id ($wf)"
 		return 0
 		;;
 	drill)
-		charge C-RERUN 100 "gh run rerun $id ($wf)"
+		charge C-RERUN 100 "" "gh run rerun $id ($wf)"
 		return 0
 		;;
-	selfhost | oneclick)
-		charge C-RERUN 100 "gh run rerun $id ($wf)"
+	selfhost)
+		charge C-RERUN 100 hetzner "gh run rerun $id ($wf)"
+		return 0
+		;;
+	credit)
+		charge C-CREDIT 0 "" "gh run rerun $id ($wf, aws/azure only, credit-funded)"
+		return 0
+		;;
+	browseragent)
+		# The run object carries no inputs; its job's name says how many runs: "(N× consecutive)".
+		local bruns=3
+		gh_lookup jobs run view "$id" ${RERUN_REPO:+-R "$RERUN_REPO"} --json jobs --jq '.jobs[].name' ||
+			refuse R-RERUN "could not list the jobs of run $id, so the rerun cannot be priced: $GH_ERR"
+		[[ "$jobs" =~ \(([1-9][0-9]?)×[[:space:]]*consecutive\) ]] && bruns="${BASH_REMATCH[1]}"
+		charge C-BROWSER-AGENT $((700 * bruns)) "" "gh run rerun $id ($wf, runs=$bruns × EUR 7)"
 		return 0
 		;;
 	esac
@@ -801,7 +898,8 @@ rule_rerun() {
 		--jq '.jobs[] | "\(.databaseId)\t\(.conclusion)\t\(.name)"' ||
 		refuse R-RERUN "could not list the jobs of run $id, so the rerun cannot be priced: $GH_ERR"
 	[ -n "$jobs" ] || refuse R-RERUN "run $id lists no jobs, so the rerun cannot be priced."
-	local jid conc name
+	# Per provider, read from the job name's trailing "(<provider>)"; none ⇒ hetzner, the default.
+	local jid conc name prov provs="" credit=""
 	while IFS=$'\t' read -r jid conc name; do
 		case "$name" in Provision*) ;; *) continue ;; esac
 		if [ -n "$job" ]; then
@@ -809,12 +907,23 @@ rule_rerun() {
 		elif [ "$failed" = 1 ]; then
 			case "$conc" in failure | cancelled | timed_out | startup_failure) ;; *) continue ;; esac
 		fi
-		count=$((count + 1))
+		prov=hetzner
+		[[ "$name" =~ \(([a-z]+)\)[[:space:]]*$ ]] && prov="${BASH_REMATCH[1]}"
+		# @mut-sub credit-rerun s/is_credit "\$prov"/false/
+		if is_credit "$prov"; then
+			credit="$credit $prov"
+			continue
+		fi
+		provs="$provs $prov"
 	done <<<"$jobs"
-	[ "$count" -gt 0 ] || return 0
+	[ -z "$credit" ] || charge C-CREDIT 0 "" "gh run rerun $id (e2e-nightly, credit-funded Provision job(s):$credit)"
 	if [ "$ev" = schedule ]; then per=50; else per=1550; fi
-	cents=$((count * per))
-	charge C-RERUN "$cents" "gh run rerun $id (e2e-nightly, $count Provision job(s), $ev run)"
+	for prov in $(printf '%s\n' $provs | sort -u); do
+		count="$(printf '%s\n' $provs | grep -cx "$prov")"
+		cents=$((count * per))
+		charge C-RERUN "$cents" "$prov" "gh run rerun $id (e2e-nightly, $count Provision job(s) on $prov, $ev run)"
+	done
+	return 0
 }
 
 rule_gh() {
@@ -842,14 +951,19 @@ rule_gh() {
 			local f="${BASH_REMATCH[1]}"
 			case "$(wf_class "$f")" in
 			free | prod) return 0 ;;
-			nightly) charge C-NIGHTLY 50 "gh api …/workflows/$f/dispatches (floor)" ;;
-			ai) charge C-AI 10 "gh api …/workflows/$f/dispatches" ;;
-			byomysql) charge C-BYOMYSQL 200 "gh api …/workflows/$f/dispatches" ;;
-			drill) charge C-DRILL 100 "gh api …/workflows/$f/dispatches" ;;
-			selfhost) charge C-SELFHOST 100 "gh api …/workflows/$f/dispatches" ;;
-			oneclick) charge C-ONECLICK 100 "gh api …/workflows/$f/dispatches" ;;
+			# the nightly's provider is among the unread inputs: hetzner, its default, is the conservative read
+			nightly) charge C-NIGHTLY 50 hetzner "gh api …/workflows/$f/dispatches (floor)" ;;
+			ai) charge C-AI 10 "" "gh api …/workflows/$f/dispatches" ;;
+			browseragent) charge C-BROWSER-AGENT 2100 "" "gh api …/workflows/$f/dispatches (runs unread: the default 3)" ;;
+			byomysql) charge C-BYOMYSQL 200 "" "gh api …/workflows/$f/dispatches" ;;
+			drill) charge C-DRILL 100 "" "gh api …/workflows/$f/dispatches" ;;
+			selfhost) charge C-SELFHOST 100 hetzner "gh api …/workflows/$f/dispatches" ;;
+			credit)
+				charge C-CREDIT 0 "" "gh api …/workflows/$f/dispatches (aws/azure only, credit-funded)"
+				return 0
+				;;
 			esac
-			charge C-UNKNOWN 100 "gh api …/workflows/$f/dispatches (inputs unread, or workflow not in the table)"
+			charge C-UNKNOWN 100 "" "gh api …/workflows/$f/dispatches (inputs unread, or workflow not in the table)"
 		fi
 		;;
 	esac
@@ -889,7 +1003,7 @@ rule_hcloud() {
 	*) refuse R-HCLOUD "\`hcloud --context $ctx $res $verb\` mutates a project that is not disposable." \
 		"Only alethia-e2e and alethia-sandbox are agents' to change." ;;
 	esac
-	[ "$verb" = create ] && charge C-HCLOUD 100 "hcloud --context $ctx $res create"
+	[ "$verb" = create ] && charge C-HCLOUD 100 hetzner "hcloud --context $ctx $res create"
 	return 0
 }
 
@@ -934,7 +1048,13 @@ rule_cloudprice() {
 		case "$a $b" in "ecs RunInstances" | "ecs run-instances") hit=1 ;; esac
 		;;
 	esac
-	[ "$hit" = 1 ] && charge C-CLOUDCREATE 500 "$prog ${NF[*]:0:4} (cloud create)"
+	[ "$hit" = 1 ] || return 0
+	# aws and az creates draw on the AWS / Azure credits (ruling 2026-12-20): recorded at 0.
+	case "$prog" in
+	# @mut-sub credit-cloudcreate s/aws \| az/nomatch/
+	aws | az) charge C-CREDIT 0 "${prog/az/azure}" "$prog ${NF[*]:0:4} (cloud create, credit-funded)" ;;
+	*) charge C-CLOUDCREATE 500 "" "$prog ${NF[*]:0:4} (cloud create)" ;;
+	esac
 	return 0
 }
 
@@ -988,7 +1108,9 @@ main() {
 		rule_ledger "$raw"
 		rule_box
 		if [[ "$SEG" =~ $LOCAL_E2E_RE ]]; then
-			charge C-LOCALE2E 1500 "${BASH_REMATCH[0]} (local real-cloud e2e)"
+			local lprov=""
+		case "$SEG" in *hetzner*) lprov=hetzner ;; esac
+		charge C-LOCALE2E 1500 "$lprov" "${BASH_REMATCH[0]} (local real-cloud e2e)"
 		fi
 		case "$prog" in
 		gh) rule_gh ;;
@@ -1006,7 +1128,7 @@ status() {
 	window_cents
 	local budget=$((SPEND_BUDGET_EUR_7D * 100))
 	echo "Spend ledger: $LEDGER"
-	echo "Budget: EUR ${SPEND_BUDGET_EUR_7D} per rolling 7 days (a constant in .claude/hooks/guard-spend.sh)"
+	echo "Budget: EUR ${SPEND_BUDGET_EUR_7D} per rolling 7 days, of which Hetzner at most EUR $(eur "$HETZNER_WEEKLY_CAP_CENTS"); AWS and Azure run on credits (C-CREDIT, 0). Constants in hooks/guard-spend.sh."
 	echo ""
 	if [ -f "$LEDGER" ]; then
 		awk -v since=$((NOW - SPEND_WINDOW_SEC)) -v now="$NOW" '
@@ -1027,6 +1149,7 @@ status() {
 	fi
 	echo ""
 	echo "Rolling 7-day total: EUR $(eur "$WINDOW_CENTS")   remaining: EUR $(eur $((budget > WINDOW_CENTS ? budget - WINDOW_CENTS : 0)))"
+	echo "Hetzner 7-day total: EUR $(eur "$HETZNER_CENTS")   remaining: EUR $(eur $((HETZNER_WEEKLY_CAP_CENTS > HETZNER_CENTS ? HETZNER_WEEKLY_CAP_CENTS - HETZNER_CENTS : 0)))"
 	[ -f "$REAP_PLIST" ] && echo "Reap LaunchAgent: installed" || echo "Reap LaunchAgent: NOT installed — env:box is refused until pnpm env:timer"
 }
 
@@ -1064,6 +1187,12 @@ case "$*" in
 *actions/runs/114*) echo ".github/workflows/selfhost-nightly.yml schedule" ;;
 *actions/runs/115*) echo ".github/workflows/oneclick-aws.yml workflow_dispatch" ;;
 *actions/runs/116*) echo ".github/workflows/selfhost-stack-proof.yml workflow_dispatch" ;;
+*actions/runs/117*) echo ".github/workflows/e2e-nightly.yml workflow_dispatch" ;;
+*actions/runs/118*) echo ".github/workflows/oneclick-azure.yml workflow_dispatch" ;;
+*actions/runs/119*) echo ".github/workflows/browser-agent-acceptance.yml workflow_dispatch" ;;
+*actions/runs/120*) echo ".github/workflows/browser-agent-acceptance.yml workflow_dispatch" ;;
+"run view 119 "*) echo 'Agent drives sign-up → receipt (5× consecutive)' ;;
+"run view 120 "*) echo 'Agent drives sign-up → receipt' ;;
 *actions/runs/106*) echo '{"message":"Not Found","documentation_url":"x","status":"404"}'; echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
 "run view 104 "*)
 	printf '1\tsuccess\tResolve dimension\n5551\tfailure\tProvision + verify + teardown (real cloud) (hetzner)\n'
@@ -1071,6 +1200,9 @@ case "$*" in
 	printf '9\tfailure\tNightly verdict rollup (5-cloud table + dedup issue)\n'
 	;;
 "run view 105 "*) printf '7001\tfailure\tProvision + verify + teardown (real cloud) (aws)\n' ;;
+"run view 117 "*)
+	printf '7101\tfailure\tProvision + verify + teardown (real cloud) (hetzner)\n7102\tfailure\tProvision + verify + teardown (real cloud) (azure)\n'
+	;;
 *) exit 1 ;;
 esac
 STUB
@@ -1140,13 +1272,29 @@ STUB
 	c 1550 'gh workflow run e2e-nightly.yml -f dimension=full -f full_bar=true'
 	c 350 'gh workflow run e2e-nightly.yml --field keyless_db=postgres'
 	c 0 'gh workflow run e2e-nightly.yml --ref dev -f provider=aws -f keyless_db=postgres' # C-CREDIT (was 350)
-	c 1850 'gh workflow run e2e-nightly.yml -f keyless_db=postgres -f full_bar=true'
+	c 1850 'gh workflow run e2e-nightly.yml -f provider=gcp -f keyless_db=postgres -f full_bar=true'
 	c 50 'gh workflow run e2e-nightly.yml -f keyless_db='
 	c 1550 'gh workflow run e2e-nightly.yml -f fabric_demo=true'
 	# two heavy inputs on one provider: 0.50 + 2 × 15 = 30.50 — each input is priced, not just the first
-	c 3050 'gh workflow run e2e-nightly.yml -f fabric_demo=true -f secrets_xacct=true'
+	c 3050 'gh workflow run e2e-nightly.yml -f provider=gcp -f fabric_demo=true -f secrets_xacct=true'
 	c 1550 'gh workflow run "E2E Nightly (T2 · real cloud)" -f xacct_registry=true'
 	c 10 'gh workflow run e2e-ai-nightly.yml'
+	# the browser-agent acceptance: EUR 7 a run × runs (default 3), on the EUR 80 only
+	c 2100 'gh workflow run browser-agent-acceptance.yml'
+	c 2100 'gh workflow run browser-agent-acceptance.yml -f max_usd_per_run=15'
+	c 3500 'gh workflow run browser-agent-acceptance.yml -f runs=5'
+	c 700 'gh workflow run browser-agent-acceptance.yml --ref dev -f runs=1'
+	c 2100 'gh workflow run browser-agent-acceptance.yml -f runs=$N' # unreadable: the default
+	c 2200 'gh workflow run browser-agent-acceptance.yml --json'
+	c 2200 'gh api -X POST repos/o/r/actions/workflows/browser-agent-acceptance.yml/dispatches -f ref=dev'
+	c 3500 'gh run rerun 119'
+	c 2100 'gh run rerun 120 --failed'
+	# not Hetzner's: it is allowed with the Hetzner cap already full
+	printf '{"ts":%s,"cents":1800,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$(date +%s)" >"$ledger"
+	run 'gh workflow run browser-agent-acceptance.yml'
+	[ "$RC" = 0 ] && grep -q '"rule":"C-BROWSER-AGENT".*"provider":""' "$ledger" && pass=$((pass + 1)) ||
+		bad "a browser-agent run is not counted against the Hetzner cap (rc=$RC): $(cat "$tmp/stderr")"
+	: >"$ledger"
 	c 200 'gh workflow run byo-users-managed-mysql.yml'
 	c 200 'gh workflow run byo-users-managed-mysql.yml --ref feat/x'
 	c 200 'gh workflow run "BYO users — managed MySQL (AWS)"'
@@ -1159,12 +1307,20 @@ STUB
 	c 100 'gh workflow run selfhost-nightly.yml'
 	c 100 'gh workflow run selfhost-nightly.yml -f tag=v1.0.0-alpha.4'
 	c 100 'gh run rerun 114'
-	# the one-click templates and the direct-mode stack proof, applied for real: C-ONECLICK
-	c 100 'gh workflow run oneclick-aws.yml'
-	c 100 'gh workflow run oneclick-azure.yml --ref v1.0.0-rc.1'
-	c 100 'gh workflow run selfhost-stack-proof.yml -f cloud=aws'
-	c 100 'gh run rerun 115'
-	c 100 'gh run rerun 116 --failed'
+	# the one-click templates and the direct-mode stack proof run on aws/azure only: C-CREDIT at 0
+	# (ruling 2026-12-20), by dispatch, --json, raw api dispatch and rerun alike
+	c 0 'gh workflow run oneclick-aws.yml'
+	c 0 'gh workflow run oneclick-azure.yml --ref v1.0.0-rc.1'
+	c 0 'gh workflow run selfhost-stack-proof.yml -f clouds=both'
+	c 0 'gh run rerun 115'
+	c 0 'gh run rerun 116 --failed'
+	c 0 'gh run rerun 118'
+	: >"$ledger"
+	run 'gh workflow run oneclick-azure.yml'
+	if [ "$RC" = 0 ] && grep -q '"cents":0,.*"rule":"C-CREDIT"' "$ledger"; then pass=$((pass + 1)); else
+		bad "a one-click dispatch is allowed AND recorded as C-CREDIT at 0 (rc=$RC, ledger: $(head -c 200 "$ledger"))"
+	fi
+	: >"$ledger"
 	# what the guard cannot price is charged C-UNKNOWN, never refused
 	c 100 'gh workflow run not-in-the-table.yml'
 	c 100 'gh workflow run 123456'
@@ -1176,7 +1332,7 @@ STUB
 	c 300 'gh workflow run byo-users-managed-mysql.yml --json'
 	c 200 'gh workflow run restore-drill.yml --json'
 	c 200 'gh workflow run selfhost-nightly.yml --json'
-	c 200 'gh workflow run oneclick-azure.yml --json'
+	c 0 'gh workflow run oneclick-azure.yml --json'
 	c 1650 'gh workflow run e2e-nightly.yml --json -f full_bar=true'
 	# a raw gh api dispatch: the workflow's no-input price + C-UNKNOWN; free/prod stay free
 	c 150 'gh api -X POST repos/o/r/actions/workflows/e2e-nightly.yml/dispatches -f ref=dev'
@@ -1184,31 +1340,38 @@ STUB
 	c 300 'gh api -X POST repos/o/r/actions/workflows/byo-users-managed-mysql.yml/dispatches -f ref=dev'
 	c 200 'gh api -X POST repos/o/r/actions/workflows/restore-drill.yml/dispatches -f ref=main'
 	c 200 'gh api -X POST repos/o/r/actions/workflows/selfhost-nightly.yml/dispatches -f ref=dev'
-	c 200 'gh api -X POST repos/o/r/actions/workflows/selfhost-stack-proof.yml/dispatches -f ref=dev'
+	c 0 'gh api -X POST repos/o/r/actions/workflows/selfhost-stack-proof.yml/dispatches -f ref=dev'
 	c 100 'gh api -X POST repos/o/r/actions/workflows/not-in-the-table.yml/dispatches -f ref=dev'
 	c 100 'gh api -X POST /repos/o/r/actions/workflows/123456/dispatches -f ref=dev'
 	# expensive cloud creates: C-CLOUDCREATE each
-	c 500 'aws ec2 run-instances --image-id ami-1'
-	c 500 'aws --region eu-central-1 rds create-db-instance --db-instance-identifier x'
-	c 500 'aws rds create-db-cluster --db-cluster-identifier x'
-	c 500 'aws ec2 create-nat-gateway --subnet-id s'
-	c 500 'aws eks create-cluster --name c'
-	c 500 'aws --profile p eks create-nodegroup --cluster-name c'
-	c 500 'aws elasticache create-replication-group --replication-group-id r'
-	c 500 'aws opensearch create-domain --domain-name d'
+	c 0 'aws ec2 run-instances --image-id ami-1'
+	c 0 'aws --region eu-central-1 rds create-db-instance --db-instance-identifier x'
+	c 0 'aws rds create-db-cluster --db-cluster-identifier x'
+	c 0 'aws ec2 create-nat-gateway --subnet-id s'
+	c 0 'aws eks create-cluster --name c'
+	c 0 'aws --profile p eks create-nodegroup --cluster-name c'
+	c 0 'aws elasticache create-replication-group --replication-group-id r'
+	c 0 'aws opensearch create-domain --domain-name d'
 	c 500 'gcloud compute instances create vm-1'
 	c 500 'gcloud container clusters create c --zone z'
 	c 500 'gcloud beta container clusters create c'
 	c 500 'gcloud --project p sql instances create db'
-	c 500 'az vm create -n x -g rg'
-	c 500 'az aks create -n x -g rg'
-	c 500 'az postgres flexible-server create -n x -g rg'
-	c 500 'az mysql flexible-server create -n x -g rg'
-	c 500 'az redis create -n x -g rg'
+	c 0 'az vm create -n x -g rg'
+	c 0 'az aks create -n x -g rg'
+	c 0 'az postgres flexible-server create -n x -g rg'
+	c 0 'az mysql flexible-server create -n x -g rg'
+	c 0 'az redis create -n x -g rg'
 	c 500 'aliyun ecs RunInstances --ImageId x'
 	c 500 'aliyun cs CreateKubernetesCluster --body x'
 	c 500 'aliyun rds CreateDBInstance --Engine MySQL'
-	c 1000 'aws ec2 run-instances --image-id a && az vm create -n x -g rg'
+	c 500 'aws ec2 run-instances --image-id a && gcloud compute instances create vm-1'
+	# aws/az creates are credit-funded, but still RECORDED at 0
+	: >"$ledger"
+	run 'az vm create -n x -g rg'
+	if [ "$RC" = 0 ] && grep -q '"cents":0,.*"rule":"C-CREDIT".*"provider":"azure"' "$ledger"; then pass=$((pass + 1)); else
+		bad "an az create is allowed AND recorded as C-CREDIT for azure (rc=$RC, ledger: $(head -c 300 "$ledger"))"
+	fi
+	: >"$ledger"
 	c 1500 'bash scripts/e2e/keyless-db-e2e.sh'
 	c 1500 './scripts/e2e/provisioning-e2e.sh --provider hetzner'
 	c 100 'hcloud --context alethia-e2e server create --name x --type cx22'
@@ -1257,15 +1420,17 @@ STUB
 	c 0 'timeout 60'
 	# gh run rerun is priced from the run it reruns
 	c 100 'gh run rerun 104 --failed'
-	c 150 'gh run rerun 104'
-	c 50 'gh run rerun 104 --job 5552'
+	c 100 'gh run rerun 104' # hetzner + gcp; the aws job is credit-funded
+	c 0 'gh run rerun 104 --job 5552'
 	c 50 'gh run rerun --job 5551'
+	# a dispatched run's hetzner job is priced, its azure job is not
+	c 1550 'gh run rerun 117 --failed'
 	# a redirection is the shell's, never the run id (#7281)
 	c 50 'gh run rerun --job 5551 2>&1 | tail -2'
 	c 200 'gh run rerun 112 2>&1'
 	c 200 'gh run rerun 112 > /tmp/out.log 2>&1'
 	c 200 'gh run rerun 112 &>/tmp/out.log'
-	c 1550 'gh run rerun 105 --failed'
+	c 0 'gh run rerun 105 --failed' # its one failed job is aws: C-CREDIT
 	c 10 'gh run rerun 103'
 	c 0 'gh run rerun 101'
 	# a production workflow's rerun is free, whatever event started it
@@ -1292,11 +1457,13 @@ STUB
 	t block 'gh run rerun'
 	grep -q 'rerun <no id>' "$tmp/stderr" && pass=$((pass + 1)) || bad "a rerun with no id is refused by name: $(cat "$tmp/stderr")"
 	t block 'gh run rerun --failed'
-	# cli_demo_grid reaches four providers: 0.50 + 15 × 4 = 60.50
-	c 6050 'gh workflow run e2e-nightly.yml -f dimension=cli-demo -f cli_demo_grid=true'
-	# a second heavy input across the four: 0.50 + 2 × 15 × 4 = 120.50, over the budget on its own
+	# cli_demo_grid reaches four providers, of which aws and azure are credit-funded: priced on
+	# hetzner (0.50 + 15) and gcp (15) only = 30.50
+	c 3050 'gh workflow run e2e-nightly.yml -f dimension=cli-demo -f cli_demo_grid=true'
+	# a second heavy input: hetzner 0.50 + 2 × 15 = 30.50 alone, over the Hetzner cap on its own
 	t block 'gh workflow run e2e-nightly.yml -f dimension=cli-demo -f cli_demo_grid=true -f fabric_demo=true'
-	grep -q 'EUR 0.00 + EUR 120.50 = EUR 120.50' "$tmp/stderr" && pass=$((pass + 1)) || bad "a command over the budget on its own is refused by the budget: $(cat "$tmp/stderr")"
+	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 0.00 + EUR 30.50 = EUR 30.50' "$tmp/stderr" && pass=$((pass + 1)) ||
+		bad "a command over the Hetzner cap on its own is refused by the Hetzner cap: $(cat "$tmp/stderr")"
 
 	# ── the budget: a rolling window, and only the window ──
 	now="$(date +%s)"
@@ -1308,6 +1475,45 @@ STUB
 	printf '{"ts":%s,"cents":7990}\n' "$now" >"$ledger"
 	run 'gh workflow run e2e-ai-nightly.yml'
 	[ "$RC" = 0 ] && pass=$((pass + 1)) || bad "exactly reaching the budget is allowed"
+	: >"$ledger"
+
+	# ── the Hetzner sub-budget: EUR 18 a rolling week, inside the EUR 80 (ruling 2026-12-20) ──
+	now="$(date +%s)"
+	: >"$ledger"
+	run 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	[ "$RC" = 0 ] && jq -se 'length == 1 and .[0].provider == "hetzner" and .[0].cents == 1550' "$ledger" >/dev/null 2>&1 &&
+		pass=$((pass + 1)) || bad "a hetzner full bar is allowed and its line carries provider=hetzner (rc=$RC): $(cat "$ledger")"
+	# …and a SECOND within the week is refused, though the EUR 80 total has EUR 64.50 of room
+	t block 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 15.50 + EUR 15.50 = EUR 31.00, over the Hetzner cap of EUR 18.00' "$tmp/stderr" &&
+		pass=$((pass + 1)) || bad "a second hetzner full bar in 7 days is refused by the Hetzner cap: $(cat "$tmp/stderr")"
+	t block 'gh workflow run e2e-nightly.yml -f full_bar=true' # no provider = hetzner
+	# the cap is Hetzner's alone: a gcp run and a credit-funded run in the same week are not refused by it
+	run 'gh workflow run e2e-nightly.yml -f provider=gcp -f full_bar=true'
+	[ "$RC" = 0 ] && pass=$((pass + 1)) || bad "a gcp full bar is not refused by the Hetzner cap: $(cat "$tmp/stderr")"
+	t allow 'gh workflow run e2e-nightly.yml -f provider=azure -f full_bar=true'
+	t allow 'gh workflow run e2e-nightly.yml -f provider=aws -f full_bar=true'
+	# the cap is the sum: 15.50 + 1 + 1 = 17.50 fits, the next box (18.50) does not
+	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$now" >"$ledger"
+	run 'pnpm env:box'
+	[ "$RC" = 0 ] && pass=$((pass + 1)) || bad "a box inside the Hetzner cap is allowed"
+	run 'hcloud --context alethia-e2e server create --name x'
+	[ "$RC" = 0 ] && pass=$((pass + 1)) || bad "an hcloud create inside the Hetzner cap is allowed: $(cat "$tmp/stderr")"
+	t block 'pnpm env:box'
+	t block 'gh workflow run selfhost-nightly.yml'
+	# a line with provider "" or another cloud is not Hetzner's, whatever its rule
+	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"x","provider":"gcp"}\n{"ts":%s,"cents":1550,"rule":"C-BOX","action":"x","provider":""}\n' "$now" "$now" >"$ledger"
+	c 1550 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	# a line from before the provider field is attributed from its rule: an old nightly counts as Hetzner
+	printf '{"ts":%s,"utc":"x","cents":1550,"eur":"15.50","rule":"C-NIGHTLY","action":"gh workflow run e2e-nightly.yml (floor + 1 heavy + 0 keyless × 1 provider(s): full_bar)"}\n' "$now" >"$ledger"
+	t block 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	grep -q 'R-HETZNER' "$tmp/stderr" && pass=$((pass + 1)) || bad "a legacy C-NIGHTLY line counts toward the Hetzner cap: $(cat "$tmp/stderr")"
+	# …and an old one-click line does not
+	printf '{"ts":%s,"utc":"x","cents":1550,"eur":"15.50","rule":"C-ONECLICK","action":"gh workflow run oneclick-aws.yml"}\n' "$now" >"$ledger"
+	c 1550 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	# outside the 7-day window a Hetzner charge no longer counts
+	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","provider":"hetzner"}\n' $((now - 8 * 86400)) >"$ledger"
+	c 1550 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	: >"$ledger"
 
 	# ── hard refusals ──
@@ -1525,7 +1731,7 @@ pnpm env:box"
 	# ── the ledger line is well-formed JSON ──
 	: >"$ledger"
 	run 'pnpm env:box'
-	jq -e '.cents == 100 and .rule == "C-BOX" and (.ts | type) == "number" and (.utc | test("Z$"))' "$ledger" >/dev/null 2>&1 &&
+	jq -e '.cents == 100 and .rule == "C-BOX" and .provider == "hetzner" and (.ts | type) == "number" and (.utc | test("Z$"))' "$ledger" >/dev/null 2>&1 &&
 		pass=$((pass + 1)) || bad "the ledger line is JSON with ts/utc/cents/rule: $(cat "$ledger")"
 
 	# ── one charge per tool call, whether one or both registered copies run ──
@@ -1567,7 +1773,7 @@ pnpm env:box"
 	grep -q 'already charged' "$tmp/stderr" && pass=$((pass + 1)) || bad "the second copy says the call is already charged: $(cat "$tmp/stderr")"
 	# a command with several charges: the second copy adds none of them
 	: >"$ledger"
-	both toolu_multi 'pnpm env:box && aws ec2 run-instances --image-id a'
+	both toolu_multi 'pnpm env:box && gcloud compute instances create vm-1'
 	[ "$RC" = 00 ] && [ "$(lines_in_ledger)" = 2 ] && [ "$(cents_in_ledger)" = 600 ] && pass=$((pass + 1)) ||
 		bad "both copies, a two-charge command: two lines, EUR 6 (rc=$RC lines=$(lines_in_ledger) cents=$(cents_in_ledger))"
 	# two GENUINE calls of the same command have different ids: each is charged
@@ -1596,6 +1802,16 @@ pnpm env:box"
 	both toolu_over 'pnpm env:box'
 	[ "$RC" = 22 ] && [ "$(cents_in_ledger)" = 7950 ] && pass=$((pass + 1)) ||
 		bad "over the budget both copies refuse and charge nothing (rc=$RC cents=$(cents_in_ledger))"
+	# a copy that dedupes still enforces the Hetzner cap: the other copy (the app's older in-tree guard)
+	# may have appended a legacy line with no cap check
+	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","provider":"hetzner"}\n{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"x","tool_use":"toolu_legacy"}\n' "$now" "$now" >"$ledger"
+	: >"$tmp/stderr"
+	tu toolu_legacy 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	[ $? = 2 ] && grep -q 'R-HETZNER' "$tmp/stderr" && pass=$((pass + 1)) ||
+		bad "a deduplicated Hetzner charge over the cap is still refused: $(cat "$tmp/stderr")"
+	# …and a deduplicated non-Hetzner charge is not
+	tu toolu_legacy 'gh workflow run e2e-nightly.yml -f provider=gcp -f full_bar=true'
+	[ $? = 0 ] && pass=$((pass + 1)) || bad "a deduplicated gcp charge is not refused by the Hetzner cap"
 	# an existing line is never rewritten: dedupe only declines to append
 	printf '{"ts":%s,"cents":100,"rule":"C-BOX","tool_use":"toolu_old"}\n' "$now" >"$ledger"
 	cp "$ledger" "$tmp/ledger.before"
