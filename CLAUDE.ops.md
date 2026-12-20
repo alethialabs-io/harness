@@ -44,9 +44,14 @@ shared by every instance, in the ledger `~/.alethia/spend-ledger.jsonl` (`pnpm s
 the window). Each priced action (a box bring-up, an e2e dispatch or rerun, a disposable hcloud
 create) is charged before it runs — even if it then never runs — and a ledger that cannot be read
 or written refuses the charge rather than skipping it. One that would cross the budget is refused —
-that is the only spend refusal. Production dispatches are free; a workflow it cannot price is
-charged a conservative EUR 1; the expensive cloud creates (clusters, instances, managed DBs) EUR 5
-each; other cloud writes are free. hcloud without an explicit disposable `--context` stays refused,
+that is the only spend refusal, together with its **Hetzner sub-budget of EUR 18 (about USD 20) per
+rolling 7 days** (box bring-ups, disposable hcloud creates, selfhost-nightly, hetzner e2e-nightly
+legs and reruns; one EUR 15.50 Hetzner full bar fits a week). **AWS and Azure have no weekly budget**
+(founder ruling 2026-12-20: over USD 1k of credits each): their e2e-nightly legs, one-click and
+stack-proof runs, reruns and aws/az creates are recorded at EUR 0 (C-CREDIT), and a mixed run is
+priced on its paid clouds only. GCP and Alibaba keep their prices until credits arrive. Production
+dispatches are free; a workflow it cannot price is charged a conservative EUR 1; the gcloud/aliyun
+expensive creates (clusters, instances, managed DBs) EUR 5 each; other cloud writes are free. hcloud without an explicit disposable `--context` stays refused,
 because the default context on this Mac is another company's production. The budget is a constant
 in the hook, so raising it is a reviewed PR to this repo.
 
@@ -163,7 +168,7 @@ same way.
 | `../harness/hooks/guard-runtime.sh` | PreToolUse · Bash | Blocks local dev servers and destructive resets |
 | `../harness/hooks/guard-compose.sh` | PreToolUse · Bash | Blocks a raw `docker compose` bring-up |
 | `../harness/hooks/guard-merge.sh` | PreToolUse · Bash | Public repo: `dev` is refused (Mergify merges it); a green promotion or release-please PR into `main` may merge with `--merge`; nothing else. Any other repo: a green, non-draft, non-conflicting PR may merge into any base with `--match-head-commit <head sha>`. `--admin` and an unresolvable repository are refused everywhere |
-| `../harness/hooks/guard-spend.sh` | PreToolUse · Bash | Prices each spend action into the ledger; refuses one that crosses EUR 80 per rolling 7 days |
+| `../harness/hooks/guard-spend.sh` | PreToolUse · Bash | Prices each spend action into the ledger; refuses one that crosses EUR 80 per rolling 7 days, or EUR 18 of Hetzner within it; AWS/Azure are free (credits) |
 | `../harness/hooks/guard-destroy.sh` | PreToolUse · Bash | Backs up what a destructive command would destroy, then allows; refuses only what it cannot back up |
 | `../harness/hooks/session-runtime.sh` | SessionStart | Runtime banner; warns when the harness you are running is stale |
 | `../harness/hooks/session-cleanup.sh` | SessionStart · SessionEnd | Fast-forwards the main checkout, sweeps landed worktrees and branches, prunes old `refs/safety/` snapshots |
