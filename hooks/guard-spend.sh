@@ -245,7 +245,7 @@ OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml"
 # have landed on the app's dev and are no longer listed here.
 # --self-test accepts each as absent OR present; once a file has landed, its entry here is inert and
 # may be dropped.
-PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml"
+PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml runner-template-proof.yml"
 wf_class() {
 	case "$1" in
 	ci.yml | exercise-cli-nightly.yml | exercise-plan-sweep.yml | exercise-mcp-nightly.yml | exercise-state-nightly.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
