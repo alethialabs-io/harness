@@ -77,7 +77,8 @@
 #                      whatever its other inputs; the credit-funded legs of a multi-provider run
 #                      (cli_demo_grid reaches hetzner, aws, gcp and azure: aws and azure are free, the
 #                      run is priced on hetzner and gcp only); oneclick-aws.yml, oneclick-azure.yml and
-#                      selfhost-stack-proof.yml (its `clouds` input offers only aws, azure or both), by
+#                      selfhost-stack-proof.yml (its `clouds` input offers only aws, azure or both),
+#                      runner-template-proof.yml (the e2e AWS account only, app #9726), by
 #                      dispatch, raw `gh api` dispatch or rerun, with no C-UNKNOWN surcharge (no input
 #                      can move them off those clouds); and a rerun of an e2e-nightly Provision job
 #                      whose name ends in (aws) or (azure). Maintainer rulings 2026-12-12 and
@@ -244,7 +245,7 @@ OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml"
 # have landed on the app's dev and are no longer listed here.
 # --self-test accepts each as absent OR present; once a file has landed, its entry here is inert and
 # may be dropped.
-PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml"
+PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml runner-template-proof.yml"
 wf_class() {
 	case "$1" in
 	ci.yml | exercise-cli-nightly.yml | exercise-plan-sweep.yml | exercise-mcp-nightly.yml | exercise-state-nightly.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
@@ -271,7 +272,7 @@ wf_class() {
 	selfhost-nightly.yml) echo selfhost ;;
 	# The one-click templates and the direct-mode stack proof apply on AWS and Azure only.
 	# @mut-sub credit-oneclick s/echo credit/echo selfhost/
-	oneclick-aws.yml | oneclick-azure.yml | selfhost-stack-proof.yml) echo credit ;;
+	oneclick-aws.yml | oneclick-azure.yml | selfhost-stack-proof.yml | runner-template-proof.yml) echo credit ;;
 	*) echo unknown ;;
 	esac
 }
