@@ -90,6 +90,7 @@ gen_if_absent ALETHIA_RECEIPT_SIGNING_KEY "$(ed25519_raw_b64)"  # signs the evid
 gen_if_absent ALETHIA_RECEIPT_ANCHOR_KEY "$(ec_p256_b64)"  # #885 Rekor anchor key (ECDSA-P256, base64(PKCS8 PEM)); anchoring stays OFF until ALETHIA_REKOR_ANCHOR_ENABLED=true
 gen_if_absent ALETHIA_DB_PASSWORD "$(hex)"
 gen_if_absent ALETHIA_APP_DB_PASSWORD "$(hex)"
+gen_if_absent ALETHIA_READONLY_DB_PASSWORD "$(hex)"  # operator read role (alethia_readonly); app lib/db/programmables.sql
 gen_if_absent OPENFGA_DB_PASSWORD "$(hex)"
 gen_if_absent ALETHIA_STORAGE_ACCESS_KEY_ID "$(hex)"
 gen_if_absent ALETHIA_STORAGE_SECRET_ACCESS_KEY "$(b64)"
