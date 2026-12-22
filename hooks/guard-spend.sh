@@ -1451,9 +1451,10 @@ reprice_derive() {
 			cnt=$((cnt + 1))
 		done < <(printf '%s' "$prices" | sort -rn)
 		# all the dearest n on one paid cloud, or all free: attribute there; mixed paid clouds: keep
-		set -- $(printf '%s\n' $paid | sort -u)
-		if [ "$#" -gt 1 ]; then return 1; fi
-		RP_PROV="${1:-}"
+		local uniq
+		uniq="$(printf '%s\n' $paid | sort -u | grep -v '^$')"
+		if [ "$(printf '%s' "$uniq" | grep -c .)" -gt 1 ]; then return 1; fi
+		RP_PROV="$uniq"
 		RP_WHY="run $id's Provision jobs are$( [ -n "$paid" ] && echo "$paid" || echo ' credit-funded only' ) ($ev run), at the current table"
 		;;
 	*) return 1 ;;
@@ -1502,7 +1503,8 @@ reprice() {
 			elif (.rule // "" | test("^C-(BOX|HCLOUD|SELFHOST|NIGHTLY)$")) then "hetzner"
 			elif (.rule == "C-RERUN" and ((.action // "") | test("(e2e|selfhost)-nightly"))) then "hetzner"
 			else "" end' <<<"$line")"
-		local why="re-priced ${rule} EUR $(eur "$booked") -> EUR $(eur "$RP_NEW"): ${RP_WHY} (table ${HZ_PRICES_ASOF%% *})"
+		local why
+		why="re-priced ${rule} EUR $(eur "$booked") -> EUR $(eur "$RP_NEW"): ${RP_WHY} (table ${HZ_PRICES_ASOF%% *})"
 		if [ "$RP_PROV" = "$attrib" ] || [ "$RP_NEW" = 0 ]; then
 			lines="$lines$(printf '{"ts":%s,"utc":"%s","cents":%s,"eur":"-%s","rule":"C-REPRICE","action":"%s","provider":"%s","ref":"%s","tool_use":""}' \
 				"$ts" "$utc" "$((RP_NEW - booked))" "$(eur $((booked - RP_NEW)))" "$(json_str "$why")" "$(json_str "$attrib")" "$sha")"$'\n'
