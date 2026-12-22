@@ -426,12 +426,14 @@ window_cents() {
 	[ -r "$LEDGER" ] || return 1
 	out="$(awk -v since=$((NOW - SPEND_WINDOW_SEC)) '
 		/^[[:space:]]*$/ { next }
-		!/"ts":[0-9]+/ || !/"cents":[0-9]+/ { bad++; next }
+		!/"ts":[0-9]+/ || !/"cents":-?[0-9]+/ { bad++; next }
 		{
 			ts = $0; sub(/.*"ts":/, "", ts); sub(/[^0-9].*/, "", ts)
-			c = $0; sub(/.*"cents":/, "", c); sub(/[^0-9].*/, "", c)
+			# signed: a C-REPRICE reconciliation line carries a negative delta (see REPRICING)
+			c = $0; sub(/.*"cents":/, "", c); sub(/[^-0-9].*/, "", c)
 			if (ts + 0 < since) next
 			s += c
+			if ($0 ~ /"rule":"C-REPRICE"/) rp += c; else bk += c
 			if ($0 ~ /"provider":"/) {
 				p = $0; sub(/.*"provider":"/, "", p); sub(/".*/, "", p)
 			} else {
@@ -445,10 +447,10 @@ window_cents() {
 			}
 			if (p == "hetzner") h += c
 		}
-		END { if (bad) exit 3; print s + 0, h + 0 }' "$LEDGER" 2>/dev/null)" || return 1
-	WINDOW_CENTS="${out%% *}"
-	HETZNER_CENTS="${out#* }"
-	case "$WINDOW_CENTS$HETZNER_CENTS" in '' | *[!0-9]*) return 1 ;; esac
+		END { if (bad) exit 3; if (s < 0) s = 0; if (h < 0) h = 0; print s + 0, h + 0, bk + 0, rp + 0 }' "$LEDGER" 2>/dev/null)" || return 1
+	read -r WINDOW_CENTS HETZNER_CENTS BOOKED_CENTS REPRICED_DELTA <<<"$out"
+	case "$WINDOW_CENTS$HETZNER_CENTS$BOOKED_CENTS" in '' | *[!0-9]*) return 1 ;; esac
+	case "$REPRICED_DELTA" in '' | *[!-0-9]*) return 1 ;; esac
 	return 0
 }
 
@@ -1331,6 +1333,204 @@ main() {
 	exit 0
 }
 
+# ── REPRICING (2026-12-22): reconciliation lines, never a rewrite ──────────────────────────────
+# The ledger is append-only, so a charge booked under an older, over-cautious price table stays as
+# it was booked. `guard-spend.sh --reprice` re-derives each charge STILL IN THE WINDOW under the
+# CURRENT table and, where the current price is LOWER and the derivation is UNAMBIGUOUS, appends a
+# reconciliation line:
+#   {"ts":<the ORIGINAL charge's ts>, "cents":<new − booked, negative>, "rule":"C-REPRICE",
+#    "provider":<the provider the original was attributed to>, "ref":<sha256 of the original line>, …}
+# and, when the work moved to another provider (a legacy rerun whose job was azure, say), a second
+# line crediting it there. Properties, each deliberate:
+#   · the original line is untouched; the line says what it reverses and why, by hash;
+#   · it carries the ORIGINAL ts, so the credit leaves the window together with the charge — a
+#     negative line can never outlive what it offsets;
+#   · it is idempotent (a ref already reconciled is skipped) and runs under the ledger lock;
+#   · it only LOWERS: re-pricing corrects over-booked estimates; raising an admitted charge after the
+#     fact would refuse work nobody could have priced at the time. A charge that cannot be
+#     re-derived without guessing keeps its booked price — a floor with no recorded dimension (it
+#     might have been `templates`), a multi-provider legacy line, a create whose type was not
+#     recorded, a rerun whose run can no longer be looked up;
+#   · nothing an agent types can change the amount: the table and the recorded action decide it.
+# Window totals floor at 0. `--status` shows booked and re-priced totals side by side.
+
+# reprice_derive <json line> — sets RP_NEW (cents under the current table), RP_PROV (the provider
+# that work is attributed to now) and RP_WHY; returns 1 when the line cannot be re-derived
+# unambiguously. Needs gh only for a legacy e2e-nightly rerun line.
+reprice_derive() {
+	local line="$1" rule act prov names f id ev n shape rider jobs jprov cnt
+	rule="$(jq -r '.rule // ""' <<<"$line")"
+	act="$(jq -r '.action // ""' <<<"$line")"
+	prov="$(jq -r 'if has("provider") then .provider else "-" end' <<<"$line")"
+	RP_NEW="" RP_PROV="$prov" RP_WHY=""
+	case "$act" in *"Hetzner list prices"*) return 1 ;; esac
+	case "$rule" in
+	C-NIGHTLY)
+		if [[ "$act" =~ provider=([a-z]+) ]]; then
+			[ "${BASH_REMATCH[1]}" = hetzner ] || return 1
+		else
+			# legacy: one provider, and that provider unrecorded — hetzner, the input's default
+			[[ "$act" == *"× 1 provider(s)"* ]] || return 1
+		fi
+		names="${act##*: }"
+		names="${names%)}"
+		case " $names " in *" cli_demo_grid "*) return 1 ;; esac
+		shape="" rider=0
+		case " $names " in *" full_bar "* | *" dimension "*) shape=heavy ;; *" fabric_demo "*) shape=demo ;; esac
+		case " $names " in *" fabric_demo "* | *" secrets_xacct "* | *" xacct_registry "* | *" keyless_db "*) rider=1 ;; esac
+		# @mut reprice-floor-ambiguous
+		[ -n "$shape" ] || return 1
+		hz_nightly_cents "$shape" "$rider"
+		RP_NEW=$HZ_CENTS RP_PROV=hetzner RP_WHY="hetzner $shape shape$([ "$rider" = 1 ] && echo ', rider bound') at list prices"
+		;;
+	C-SELFHOST)
+		RP_NEW=$C_SELFHOST_CENTS RP_PROV=hetzner RP_WHY="selfhost-nightly at list prices"
+		;;
+	C-HCLOUD)
+		[[ "$act" =~ hcloud\ --context\ [a-z0-9-]+\ ([a-z-]+)\ create ]] || return 1
+		case "${BASH_REMATCH[1]}" in
+		ssh-key | firewall | network | placement-group | certificate | zone) RP_NEW=0 RP_PROV=hetzner RP_WHY="${BASH_REMATCH[1]} is metadata: free" ;;
+		*) return 1 ;;
+		esac
+		;;
+	C-LOCALE2E)
+		case "$act" in *hetzner*) ;; *) return 1 ;; esac
+		hz_nightly_cents heavy 1
+		RP_NEW=$HZ_CENTS RP_PROV=hetzner RP_WHY="local hetzner e2e at list prices"
+		;;
+	C-UNKNOWN | C-ONECLICK)
+		if [[ "$act" =~ workflows/([A-Za-z0-9._-]+\.ya?ml)/dispatches ]] || [[ "$act" =~ workflow\ run\ ([A-Za-z0-9._-]+\.ya?ml) ]] ||
+			[[ "$act" =~ rerun\ [0-9]+\ \(([A-Za-z0-9._-]+\.ya?ml) ]]; then
+			f="${BASH_REMATCH[1]}"
+		else
+			return 1
+		fi
+		case "$(wf_class "$f")" in
+		free | prod) RP_NEW=0 RP_PROV="" RP_WHY="$f is class $(wf_class "$f") now: free" ;;
+		credit) RP_NEW=0 RP_PROV="" RP_WHY="$f runs on aws/azure credits (C-CREDIT)" ;;
+		*) return 1 ;;
+		esac
+		;;
+	C-RERUN)
+		if [[ "$act" =~ rerun\ [0-9]+\ \(selfhost-nightly ]]; then
+			RP_NEW=$C_SELFHOST_CENTS RP_PROV=hetzner RP_WHY="selfhost-nightly rerun at list prices"
+			return 0
+		fi
+		[[ "$act" =~ rerun\ ([0-9]+)\ \(e2e-nightly,\ ([0-9]+)\ Provision\ job\(s\)(\ on\ ([a-z]+))?,\ ([a-z_]+)\ run\) ]] || return 1
+		id="${BASH_REMATCH[1]}" n="${BASH_REMATCH[2]}" jprov="${BASH_REMATCH[4]}" ev="${BASH_REMATCH[5]}"
+		if [ "$ev" = schedule ]; then hz_nightly_cents floor 1; else hz_nightly_cents heavy 1; fi
+		if [ -n "$jprov" ]; then
+			[ "$jprov" = hetzner ] || return 1
+			RP_NEW=$((n * HZ_CENTS)) RP_PROV=hetzner RP_WHY="$n hetzner Provision job(s), $ev run, at list prices"
+			return 0
+		fi
+		# Legacy: the line did not record which clouds' jobs it reran. Ask the run (read-only): the
+		# Provision jobs' trailing "(<provider>)". Priced as the n DEAREST paid jobs of the run, so a
+		# `--failed` subset is never under-priced; credit-funded jobs cost 0.
+		gh_lookup jobs run view "$id" -R "${REPRICE_REPO:-alethialabs-io/alethialabs}" --json jobs \
+			--jq '.jobs[] | "\(.databaseId)\t\(.conclusion)\t\(.name)"' || return 1
+		local name per prices="" paid=""
+		while IFS=$'\t' read -r _ _ name; do
+			case "$name" in Provision*) ;; *) continue ;; esac
+			jprov=hetzner
+			[[ "$name" =~ \(([a-z]+)\)[[:space:]]*$ ]] && jprov="${BASH_REMATCH[1]}"
+			if is_credit "$jprov"; then per=0
+			elif [ "$jprov" = hetzner ]; then per=$HZ_CENTS
+			elif [ "$ev" = schedule ]; then per=50
+			else per=1550
+			fi
+			prices="$prices$per $jprov"$'\n'
+			[ "$per" -gt 0 ] && paid="$paid $jprov"
+		done <<<"$jobs"
+		[ -n "$prices" ] || return 1
+		cnt=0 RP_NEW=0
+		while read -r per jprov; do
+			[ -n "$per" ] || continue
+			[ "$cnt" -lt "$n" ] || break
+			RP_NEW=$((RP_NEW + per))
+			cnt=$((cnt + 1))
+		done < <(printf '%s' "$prices" | sort -rn)
+		# all the dearest n on one paid cloud, or all free: attribute there; mixed paid clouds: keep
+		local uniq
+		uniq="$(printf '%s\n' $paid | sort -u | grep -v '^$')"
+		if [ "$(printf '%s' "$uniq" | grep -c .)" -gt 1 ]; then return 1; fi
+		RP_PROV="$uniq"
+		RP_WHY="run $id's Provision jobs are$( [ -n "$paid" ] && echo "$paid" || echo ' credit-funded only' ) ($ev run), at the current table"
+		;;
+	*) return 1 ;;
+	esac
+	return 0
+}
+
+# reprice [--dry-run] — append the reconciliation lines described above. Prints one line per
+# reconciled charge and a total; with --dry-run writes nothing.
+reprice() {
+	local dry="${1:-}" line sha ts booked attrib rule utc lines="" n=0 saved=0 lock tries=0
+	now_epoch
+	[ -f "$LEDGER" ] || {
+		echo "reprice: no ledger — nothing to re-price."
+		return 0
+	}
+	[ -r "$LEDGER" ] && [ -w "$LEDGER" ] || {
+		echo "reprice: the ledger cannot be read or written: $LEDGER" >&2
+		return 1
+	}
+	lock="$LEDGER_DIR/spend-ledger.lock"
+	if [ "$dry" != --dry-run ]; then
+		while ! mkdir "$lock" 2>/dev/null; do
+			tries=$((tries + 1))
+			[ "$tries" -lt 50 ] || {
+				echo "reprice: the ledger is locked by another instance; try again." >&2
+				return 1
+			}
+			sleep 0.1
+		done
+	fi
+	utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	while IFS= read -r line; do
+		[ -n "$line" ] || continue
+		jq -e 'type == "object" and (.ts | type) == "number" and (.cents | type) == "number"' <<<"$line" >/dev/null 2>&1 || continue
+		ts="$(jq -r '.ts' <<<"$line")" booked="$(jq -r '.cents' <<<"$line")" rule="$(jq -r '.rule // ""' <<<"$line")"
+		[ "$ts" -ge $((NOW - SPEND_WINDOW_SEC)) ] || continue
+		[ "$rule" != C-REPRICE ] && [ "$booked" -gt 0 ] || continue
+		sha="$(printf '%s' "$line" | shasum -a 256 | cut -c1-64)"
+		grep -qF "\"ref\":\"$sha\"" "$LEDGER" && continue
+		reprice_derive "$line" || continue
+		# @mut reprice-only-lowers
+		[ "$RP_NEW" -lt "$booked" ] || continue
+		# the provider the ORIGINAL counts against today (window_cents' legacy attribution)
+		attrib="$(jq -r 'if has("provider") then .provider
+			elif (.rule // "" | test("^C-(BOX|HCLOUD|SELFHOST|NIGHTLY)$")) then "hetzner"
+			elif (.rule == "C-RERUN" and ((.action // "") | test("(e2e|selfhost)-nightly"))) then "hetzner"
+			else "" end' <<<"$line")"
+		local why
+		why="re-priced ${rule} EUR $(eur "$booked") -> EUR $(eur "$RP_NEW"): ${RP_WHY} (table ${HZ_PRICES_ASOF%% *})"
+		if [ "$RP_PROV" = "$attrib" ] || [ "$RP_NEW" = 0 ]; then
+			lines="$lines$(printf '{"ts":%s,"utc":"%s","cents":%s,"eur":"-%s","rule":"C-REPRICE","action":"%s","provider":"%s","ref":"%s","tool_use":""}' \
+				"$ts" "$utc" "$((RP_NEW - booked))" "$(eur $((booked - RP_NEW)))" "$(json_str "$why")" "$(json_str "$attrib")" "$sha")"$'\n'
+		else
+			lines="$lines$(printf '{"ts":%s,"utc":"%s","cents":%s,"eur":"-%s","rule":"C-REPRICE","action":"%s","provider":"%s","ref":"%s","tool_use":""}' \
+				"$ts" "$utc" "$((-booked))" "$(eur "$booked")" "$(json_str "$why (moved off $attrib)")" "$(json_str "$attrib")" "$sha")"$'\n'
+			lines="$lines$(printf '{"ts":%s,"utc":"%s","cents":%s,"eur":"%s","rule":"C-REPRICE","action":"%s","provider":"%s","ref":"%s","tool_use":""}' \
+				"$ts" "$utc" "$RP_NEW" "$(eur "$RP_NEW")" "$(json_str "$why (now on $RP_PROV)")" "$(json_str "$RP_PROV")" "$sha")"$'\n'
+		fi
+		echo "  $(date -u -r "$ts" +%Y-%m-%dT%H:%MZ 2>/dev/null || date -u -d "@$ts" +%Y-%m-%dT%H:%MZ)  $why"
+		n=$((n + 1))
+		saved=$((saved + booked - RP_NEW))
+	done <"$LEDGER"
+	if [ "$dry" = --dry-run ]; then
+		echo "reprice (dry run): $n charge(s) would be re-priced, EUR $(eur "$saved") lower. Nothing written."
+		return 0
+	fi
+	if [ -n "$lines" ] && ! printf '%s' "$lines" >>"$LEDGER" 2>/dev/null; then
+		rmdir "$lock" 2>/dev/null
+		echo "reprice: could not append to the ledger." >&2
+		return 1
+	fi
+	rmdir "$lock" 2>/dev/null
+	echo "reprice: $n charge(s) re-priced, EUR $(eur "$saved") lower (reconciliation lines appended; nothing rewritten)."
+}
+
 # ── status ─────────────────────────────────────────────────────────────────────────────────────
 status() {
 	now_epoch
@@ -1360,6 +1560,7 @@ status() {
 	fi
 	echo ""
 	echo "Rolling 7-day total: EUR $(eur "$WINDOW_CENTS")   remaining: EUR $(eur $((budget > WINDOW_CENTS ? budget - WINDOW_CENTS : 0)))"
+	echo "  booked EUR $(eur "$BOOKED_CENTS"), re-priced by EUR $(eur $((-REPRICED_DELTA))) (C-REPRICE lines; \`--reprice --dry-run\` previews any still to apply)"
 	echo "Hetzner 7-day total: EUR $(eur "$HETZNER_CENTS")   remaining: EUR $(eur $((HETZNER_WEEKLY_CAP_CENTS > HETZNER_CENTS ? HETZNER_WEEKLY_CAP_CENTS - HETZNER_CENTS : 0)))"
 	[ -f "$REAP_PLIST" ] && echo "Reap LaunchAgent: installed" || echo "Reap LaunchAgent: NOT installed — env:box is refused until pnpm env:timer"
 }
@@ -1890,6 +2091,54 @@ data
 EOF
 pnpm env:box"
 
+	# ── REPRICING: reconciliation lines under the current table, never a rewrite (2026-12-22) ──
+	now="$(date +%s)"
+	{
+		printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"gh workflow run e2e-nightly.yml (floor + 1 heavy + 0 keyless × 1 provider(s): full_bar)"}\n' "$now"
+		printf '{"ts":%s,"cents":50,"rule":"C-NIGHTLY","action":"gh workflow run e2e-nightly.yml (floor + 0 heavy + 0 keyless × 1 provider(s): none)"}\n' "$now"
+		printf '{"ts":%s,"cents":100,"rule":"C-HCLOUD","action":"hcloud --context alethia-e2e ssh-key create"}\n' "$now"
+		printf '{"ts":%s,"cents":100,"rule":"C-HCLOUD","action":"hcloud --context alethia-e2e server create"}\n' "$now"
+		printf '{"ts":%s,"cents":1550,"rule":"C-RERUN","action":"gh run rerun 105 (e2e-nightly, 1 Provision job(s), workflow_dispatch run)"}\n' "$now"
+		printf '{"ts":%s,"cents":3100,"rule":"C-RERUN","action":"gh run rerun 117 (e2e-nightly, 2 Provision job(s), workflow_dispatch run)"}\n' "$now"
+		printf '{"ts":%s,"cents":100,"rule":"C-UNKNOWN","action":"gh workflow run prod-readonly-query.yml (not in guard-spend.sh'"'"'s workflow table)","provider":""}\n' "$now"
+		printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"gh workflow run e2e-nightly.yml (floor + 1 heavy + 0 keyless × 1 provider(s): full_bar)"}\n' $((now - 8 * 86400))
+		printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"gh workflow run e2e-nightly.yml (provider=gcp: floor + 1 heavy + 0 keyless: full_bar)","provider":"gcp"}\n' "$now"
+		printf '{"ts":%s,"cents":50,"rule":"C-SELFHOST","action":"gh workflow run selfhost-nightly.yml"}\n' "$now"
+	} >"$ledger"
+	local _orig
+	_orig="$(cat "$ledger")"
+	rp() { env PATH="$tmp/stub:$PATH" HOME="$home" bash "$self" --reprice "$@" >"$tmp/stdout" 2>"$tmp/stderr"; }
+	rp --dry-run
+	[ "$(cat "$ledger")" = "$_orig" ] && grep -q '5 charge(s) would be re-priced' "$tmp/stdout" && pass=$((pass + 1)) ||
+		bad "reprice --dry-run writes nothing and counts 5: $(cat "$tmp/stdout" "$tmp/stderr")"
+	rp
+	# append-only: every original line is still there, byte for byte, in order
+	[ "$(head -n 10 "$ledger")" = "$_orig" ] && pass=$((pass + 1)) || bad "reprice rewrote an original ledger line"
+	# hetzner: full bar 2.12 (was 15.50) + floor 0.50 (ambiguous: kept) + ssh-key 0 + untyped server 1.00 (kept)
+	# + the aws-only rerun 0 + the hetzner+azure rerun 3.19 + selfhost 0.50 (only lowers: kept) = 7.31
+	run 'git status'
+	local _st
+	_st="$(env HOME="$home" bash "$self" --status 2>&1)"
+	grep -q 'Hetzner 7-day total: EUR 7.31' <<<"$_st" && pass=$((pass + 1)) || bad "re-priced Hetzner total is 7.31: $_st"
+	# total: 7.31 + prod-readonly-query 0 + gcp 15.50 (not re-priced) = 22.81; booked 81.50
+	grep -q 'Rolling 7-day total: EUR 22.81' <<<"$_st" && grep -q 'booked EUR 81.50, re-priced by EUR 58.69' <<<"$_st" &&
+		pass=$((pass + 1)) || bad "status shows the re-priced total and the booked one: $_st"
+	# each reconciliation line carries the ORIGINAL ts (it leaves the window with its charge) and a ref
+	jq -se --argjson now "$now" '[.[] | select(.rule == "C-REPRICE")] | length == 5 and all(.ts == $now and (.ref | test("^[0-9a-f]{64}$")) and .cents < 0)' "$ledger" >/dev/null 2>&1 &&
+		pass=$((pass + 1)) || bad "five C-REPRICE lines, each negative, at the original ts, with a sha256 ref: $(grep C-REPRICE "$ledger")"
+	# idempotent
+	rp
+	[ "$(grep -c C-REPRICE "$ledger")" = 5 ] && grep -q '0 charge(s) re-priced' "$tmp/stdout" && pass=$((pass + 1)) ||
+		bad "a second reprice appends nothing: $(cat "$tmp/stdout")"
+	# and the guard reads the reconciled ledger: a hetzner full bar now fits (7.31 + 2.12 <= 18)
+	c 212 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	# a reconciliation line older than the window drops out with the charge it offsets
+	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","provider":"hetzner","action":"x"}\n{"ts":%s,"cents":-1338,"rule":"C-REPRICE","provider":"hetzner","ref":"x","action":"y"}\n' $((now - 8 * 86400)) $((now - 8 * 86400)) >"$ledger"
+	_st="$(env HOME="$home" bash "$self" --status 2>&1)"
+	grep -q 'Hetzner 7-day total: EUR 0.00' <<<"$_st" && grep -q 'Rolling 7-day total: EUR 0.00' <<<"$_st" && pass=$((pass + 1)) ||
+		bad "an aged-out charge and its reconciliation leave together: $_st"
+	: >"$ledger"
+
 	# ── the workflow table covers the repo, in both directions ──
 	local wf f cls
 	for wf in "$HOOK_ROOT"/.github/workflows/*.yml; do
@@ -2117,6 +2366,10 @@ case "${1:-}" in
 --status)
 	status
 	exit 0
+	;;
+--reprice)
+	reprice "${2:-}"
+	exit $?
 	;;
 esac
 main
