@@ -51,9 +51,19 @@
 #                      the script counts: /abs/path/pnpm, npx pnpm, corepack pnpm. REFUSED outright
 #                      when the reap LaunchAgent is not installed — without it a box bills
 #                      EUR 69.49/month until a human notices.
-#   C-NIGHTLY     50   `gh workflow run e2e-nightly.yml` with no heavy input — the hetzner green
-#                      floor: a small k3s cluster for about an hour plus a bucket (estimate from the
-#                      floor's shape; the nightly's own cost ceiling is the hard bound).
+#   C-NIGHTLY          `gh workflow run e2e-nightly.yml`, priced PER PROVIDER the run reaches.
+#                      HETZNER (re-priced 2026-12-22 from list prices — see HETZNER LIST PRICES below):
+#                      one cluster of the run's largest shape held for the provision job's whole
+#                      timeout-minutes, + IPs, LBs, the bucket, a snapshot allowance, × 1.2:
+#                        floor (no heavy input)            47    (68 with a rider: 350 min)
+#                        dimension=templates               97    (144 with a rider)
+#                        fabric_demo (always a rider)     198
+#                        full_bar / maxconfig|addons|full 212    (319 with a rider)
+#                      Several heavy inputs on one hetzner leg are ONE cluster, priced once. Was a flat
+#                      50 floor + 1500 per heavy input (full bar 1550): the "EUR 10–20" managed-cloud
+#                      midpoint, ~7x what the Hetzner list prices say the worst case can cost.
+#                      GCP and ALIBABA (not yet re-priced; no credits yet):
+#                50    the green floor,
 #               +1500  for EACH heavy input, PER PROVIDER the run reaches: full_bar, fabric_demo,
 #                      secrets_xacct, xacct_registry, cli_demo_grid, and dimension=
 #                      maxconfig|addons|full (the input's own description: "heavy + costly"). A
@@ -89,10 +99,10 @@
 #                      account for about an hour (60 GB gp3, one public IPv4), terminated by the run
 #                      and by its own maximum lifetime (infra/backup-account/README.md "Cost": under
 #                      USD 1 a run). Priced at the conservative EUR 1.
-#   C-SELFHOST   100   `gh workflow run selfhost-nightly.yml` — the self-host L3 install on Hetzner: two
-#                      disposable VMs (cx33, EUR 0.0136/h gross; cpx32 fallback, EUR 0.0569/h) for one
-#                      to two hours each, deleted by the run (scripts/ci/selfhost-hcloud-vm.sh). Under
-#                      EUR 0.25 a run in fact; priced at the editions spec's EUR 1.00 (section 7).
+#   C-SELFHOST    81   `gh workflow run selfhost-nightly.yml` — the self-host L3 install on Hetzner: two
+#                      disposable VMs (cx33, EUR 0.0136/h; cpx32 fallback, EUR 0.0569/h, priced as the
+#                      fallback) for each job's whole timeout (180 and 90 min), plus the install job's
+#                      cluster round trip, at list prices (selfhost_cents below). Was a flat 100.
 #   C-BROWSER-AGENT 700 × runs   `gh workflow run browser-agent-acceptance.yml` (app #9619): an agent drives
 #                      sign-up → receipt in Chromium `runs` times (input, default 3 → 2100). About EUR 7 a
 #                      run, mostly Anthropic API tokens (capped per run by its max_usd_per_run input), plus
@@ -101,10 +111,16 @@
 #                      rerun is C-RERUN 2100 (the run object carries no inputs); a raw `gh api` dispatch
 #                      2100 + C-UNKNOWN 100.
 #   C-LOCALE2E  1500   scripts/e2e/{provisioning,keyless-db,registry,secrets}-e2e.sh run locally:
-#                      the same real-cloud applies as one heavy nightly leg. Attributed to Hetzner when
-#                      the command names hetzner.
-#   C-HCLOUD     100   `hcloud --context alethia-e2e|alethia-sandbox <resource> create` — the
-#                      same order of cost as one sandbox bring-up.
+#                      the same real-cloud applies as one heavy nightly leg. When the command names
+#                      hetzner: 319, the hetzner heavy shape at the rider bound, attributed to Hetzner.
+#   C-HCLOUD           `hcloud --context alethia-e2e|alethia-sandbox <resource> create`, at list prices:
+#                      server = (its --type + an IPv4) × 24 h × 1.2 (cx23 28, cpx22 93, cpx32 167);
+#                      load-balancer = (lb11|lb21|lb31 + IPv4) × 24 h × 1.2 (lb11 35); volume = a whole
+#                      month of its --size × EUR 0.0572/GB × 1.2 (10 GB 69); primary-ip 60, floating-ip
+#                      360 (a month). METADATA is FREE (0, re-priced 2026-12-22): ssh-key, firewall,
+#                      network, placement-group, certificate, zone create — and every non-create verb
+#                      (label, add-rule, attach, …) as before. A server of an unknown or unreadable
+#                      type, or any other resource's create, keeps the old flat 100.
 #   C-UNKNOWN    100   a dispatch the guard cannot price from its inputs — a workflow not in the
 #                      table below, a numeric workflow id, `gh workflow run` naming no workflow it can
 #                      read, or a raw `gh api …/workflows/<f>/dispatches` of a priced or unknown
@@ -131,7 +147,8 @@
 #                      only the failed ones with --failed; the one named with --job): 50 for a
 #                      SCHEDULED run (the floor is the only scheduled dimension) and 1550 for a
 #                      dispatched one, because a run object carries no inputs and a dispatch may
-#                      have been heavy. The job's provider is read from its name's trailing
+#                      have been heavy — on HETZNER 68 (floor at the rider bound: a standing variable
+#                      can add a rider) and 319 (heavy at the rider bound). The job's provider is read from its name's trailing
 #                      "(<provider>)": an aws or azure job is C-CREDIT, a name with none is taken as
 #                      hetzner (the default provider). A rerun with no run id, or whose lookup fails,
 #                      is refused (R-RERUN).
@@ -143,7 +160,7 @@
 # Attributed to Hetzner: env:box (C-BOX), a disposable hcloud create (C-HCLOUD), selfhost-nightly
 # (C-SELFHOST, two hcloud VMs), an e2e-nightly with provider hetzner or no provider (C-NIGHTLY) and
 # the hetzner leg of a cli_demo_grid, and the hetzner Provision jobs of a nightly rerun. A Hetzner
-# full bar is priced 1550, so ONE fits in a week. New ledger lines carry a "provider" field (empty
+# full bar is priced 212 (2026-12-22, list prices; it was 1550), so eight fit in a week. New ledger lines carry a "provider" field (empty
 # when the charge is not attributed to one cloud); a line without the field (written before
 # 2026-12-20) is attributed from its rule: C-BOX, C-HCLOUD, C-SELFHOST and C-NIGHTLY count as
 # Hetzner (the nightly's provider was not recorded, and hetzner is its default), as does a C-RERUN
@@ -203,6 +220,108 @@ HETZNER_WEEKLY_CAP_CENTS=1800
 
 is_credit() { case " $CREDIT_FUNDED_PROVIDERS " in *" $1 "*) [ -n "$1" ] ;; *) return 1 ;; esac; }
 
+# ── HETZNER LIST PRICES (re-priced 2026-12-22 from real prices; founder ruling 2026-12-22) ─────
+# Hetzner bills by the hour a resource EXISTS, so a Hetzner leg is priced from what it can buy and
+# for how long it can hold it: (servers × their hourly price + their Primary IPv4s + load balancers
+# + one Object Storage base) × the workflow job's timeout-minutes, + a snapshot allowance, × a 20%
+# margin, rounded UP to the cent. The timeout is the job's hard bound — the run's own teardown and
+# e2e-orphan-reaper.yml remove what a cancelled job leaves; the margin covers that overrun.
+#
+# Units: 1/10000 EUR (e4) per hour, EUR excl. VAT, the cheapest-to-dearest EU location's DEAREST
+# figure (fsn1/nbg1; hel1 is cheaper).
+# SOURCES, read 2026-12-18 from the Hetzner Cloud API (GET /v1/server_types, /v1/load_balancer_types,
+# /v1/pricing) and recorded in the app's packages/core/hcloudcost/prices.go (PricesAsOf 2026-12-18),
+# cross-checked against https://www.hetzner.com/cloud/regular-performance/ and
+# https://www.hetzner.com/cloud/load-balancer ; Object Storage read 2026-12-22 from
+# https://www.hetzner.com/storage/object-storage/ (EUR 6.49/month cap, EUR 0.0104/h, billed for each
+# hour at least one bucket exists).
+HZ_PRICES_ASOF="2026-12-18 (Object Storage 2026-12-22)"
+HZ_E4_IPV4=8      # Primary IPv4, EUR 0.0008/h (EUR 0.50/month); a Primary IPv6 is free
+HZ_E4_LB11=112    # lb11, EUR 0.0112/h, plus its own IPv4
+HZ_E4_OBJSTORE=104 # Object Storage base, EUR 0.0104/h (the e2e's bucket; usage is inside the 1 TB)
+HZ_E4_VOL100=79   # 100 GB of block storage for add-on PVCs: 100 × EUR 0.0572/month ÷ 730 h
+HZ_E4_SNAPSHOT=500 # flat EUR 0.05 a run for the Talos image snapshot (a ~1–2 GB image for hours costs
+#                   cents; the image price per GB-month is not in prices.go, so this is an allowance)
+HZ_MARGIN_PCT=120
+# The e2e-nightly `provision` job's timeout-minutes (app .github/workflows/e2e-nightly.yml): 350 when a
+# rider (fabric_demo, keyless_db, secrets_xacct, xacct_registry) is on, else 230.
+HZ_NIGHTLY_MIN=230
+HZ_NIGHTLY_RIDER_MIN=350
+
+# hz_type_e4 <server type> — the hourly price of a Hetzner server type in e4 (dearest EU location),
+# or nothing for a type not in the table (the caller then falls back to a conservative flat price).
+hz_type_e4() {
+	case "$1" in
+	cpx11 | cx23) echo 88 ;;
+	cax11) echo 96 ;;
+	cx33) echo 136 ;;
+	cpx21) echo 152 ;;
+	cax21) echo 168 ;;
+	cpx12) echo 184 ;;
+	cx43) echo 256 ;;
+	cpx31) echo 280 ;;
+	cpx22) echo 312 ;;
+	cax31) echo 336 ;;
+	cx53) echo 473 ;;
+	cpx41) echo 521 ;;
+	cpx32) echo 569 ;;
+	cax41) echo 657 ;;
+	ccx13) echo 689 ;;
+	cpx42) echo 1114 ;;
+	cpx51) echo 1138 ;;
+	ccx23) echo 1378 ;;
+	cpx52) echo 1610 ;;
+	cpx62) echo 2083 ;;
+	ccx33) echo 2219 ;;
+	ccx43) echo 4423 ;;
+	ccx53) echo 8550 ;;
+	ccx63) echo 13678 ;;
+	esac
+}
+
+# hz_cents <servers> <server e4/h> <minutes> <load balancers> <volume e4/h> — sets HZ_CENTS: one
+# Hetzner cluster held for <minutes>. Each server gets a Primary IPv4, plus one spare (the template's
+# third hcloud_primary_ip); each LB an lb11 and its IPv4; one Object Storage base; the snapshot
+# allowance; × HZ_MARGIN_PCT; rounded up to the cent.
+hz_cents() {
+	local n="$1" t="$2" min="$3" lbs="$4" vol="$5" hourly total
+	hourly=$((n * t + (n + 1) * HZ_E4_IPV4 + lbs * (HZ_E4_LB11 + HZ_E4_IPV4) + HZ_E4_OBJSTORE + vol))
+	total=$((hourly * min / 60 + HZ_E4_SNAPSHOT))
+	# @mut-sub hz-margin s/HZ_MARGIN_PCT \+ 9999/100 + 9999/
+	HZ_CENTS=$(((total * HZ_MARGIN_PCT + 9999) / 10000))
+}
+
+# C-SELFHOST: selfhost-nightly.yml (app) runs two jobs on Hetzner. `install` (timeout-minutes 180): one
+# VM (scripts/ci/selfhost-hcloud-vm.sh tries cx33 then cpx32 — priced as cpx32, the dearer) plus the
+# cluster round trip (scripts/ci/selfhost-cluster.sh: the template's control plane + up to 2 cpx22
+# workers, 1 LB, the bucket) for the whole job; `upgrade` (timeout-minutes 90): one cpx32 VM. Was a
+# flat 100 (the editions spec's EUR 1.00); from list prices it is 81.
+selfhost_cents() {
+	local vm=$((569 + HZ_E4_IPV4)) cl total
+	cl=$((3 * 312 + 4 * HZ_E4_IPV4 + HZ_E4_LB11 + HZ_E4_IPV4 + HZ_E4_OBJSTORE))
+	total=$(((vm + cl) * 180 / 60 + vm * 90 / 60 + HZ_E4_SNAPSHOT))
+	C_SELFHOST_CENTS=$(((total * HZ_MARGIN_PCT + 9999) / 10000))
+}
+selfhost_cents
+
+# hz_nightly_cents <shape> <rider 0|1> — sets HZ_CENTS for one hetzner Provision job of e2e-nightly.
+#   floor      1 control plane + 1 worker, cpx22 (infra/templates/project/hetzner/variables.tf), 1 LB
+#   templates  2 × cpx32 + a cpx32 control plane (test/e2e/fixtures/cluster_json.templates.hetzner.json), 1 LB
+#   demo       3 × cpx32 + a cpx32 control plane (cluster_json.demo.hetzner.json), 2 LBs, 100 GB volumes
+#   heavy      6 × cpx32 + a cpx32 control plane (cluster_json.heavy.hetzner.json; maxconfig.go sizes the
+#              control plane to the worker type), 2 LBs, 100 GB volumes
+# One job builds ONE cluster, so several heavy inputs on one hetzner leg take the largest shape, once.
+hz_nightly_cents() {
+	local min=$HZ_NIGHTLY_MIN
+	[ "$2" = 1 ] && min=$HZ_NIGHTLY_RIDER_MIN
+	case "$1" in
+	heavy) hz_cents 7 569 "$min" 2 "$HZ_E4_VOL100" ;;
+	demo) hz_cents 4 569 "$min" 2 "$HZ_E4_VOL100" ;;
+	templates) hz_cents 3 569 "$min" 1 0 ;;
+	*) hz_cents 2 312 "$min" 1 0 ;;
+	esac
+}
+
 _self="${BASH_SOURCE[0]}"
 case "$_self" in */*) HOOK_DIR="${_self%/*}" ;; *) HOOK_DIR="." ;; esac
 # shellcheck source=lib/cmdline.sh
@@ -237,7 +356,17 @@ REAP_PLIST="$HOME/Library/LaunchAgents/io.alethialabs.sandbox-reap.plist"
 # in alethialabs-io/ops (`gh workflow run restore-drill.yml --repo alethialabs-io/ops`). These moved
 # there in #7970 and no longer exist in the app; --self-test accepts them as absent, and fails if one
 # comes back there while still listed (then drop it from this list).
-OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml"
+#
+# Since 2026-12-22 the list also carries the workflows of the OTHER alethialabs-io repos that a
+# session dispatches by hand, so none of them falls to C-UNKNOWN (EUR 1) for a run that buys no
+# cloud resource (standing approval: a no-cloud workflow is class free):
+#   ops      prod-readonly-query.yml (one reviewed SELECT over SSH to the existing prod box, 15 min on
+#            a GitHub-hosted runner), stripe-webhook-health.yml (Stripe API reads), deploy-dry-run.yml
+#            (assembles and compares, changes nothing), box-sshd-hardening.yml and deploy.yml (prod:
+#            they change the existing prod box, buy nothing)
+#   hosted   overlay-image.yml (an image build on a GitHub-hosted runner)
+#   books    daily.yml, close.yml (Secrets Manager + a few S3 objects: inside the free tier)
+OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml prod-readonly-query.yml stripe-webhook-health.yml deploy-dry-run.yml box-sshd-hardening.yml deploy.yml overlay-image.yml daily.yml close.yml"
 # Workflows CLASSED BEFORE THEY EXIST in the app: the spec puts the price row ahead of the workflow
 # (H10-0c before H10b and H11), so the first dispatch is never an unpriced one. image-hygiene.yml
 # (class free: a report-only image scan on a GitHub-hosted runner, no cloud, no secrets) lands with
@@ -256,12 +385,13 @@ wf_class() {
 		spend-report.yml | dependabot-overrides-sync.yml | backup-status.yml | stripe-setup.yml | version-packages.yml | \
 		ui-conformance-scoreboard.yml | agent-evals.yml | restore-drill-selftest.yml | actions-cache-prune.yml | \
 		selfhost-static.yml | selfhost-compose.yml | selfhost-release.yml | selfhost-helm.yml | \
-		e2e-sso.yml | oneclick-static.yml | image-hygiene.yml | programme-live.yml | capture-plan-fixtures.yml)
+		e2e-sso.yml | oneclick-static.yml | image-hygiene.yml | programme-live.yml | capture-plan-fixtures.yml | \
+		prod-readonly-query.yml | stripe-webhook-health.yml | deploy-dry-run.yml | overlay-image.yml | daily.yml | close.yml)
 		echo free
 		;;
 	deploy-*.yml | release-cli.yml | release-runner.yml | release-platform.yml | release-chart.yml | release-please.yml | publish-cli-release-metadata.yml | \
 		mirror-cli.yml | mirror-skills.yml | infra-*.yml | promote.yml | backup-box-setup.yml | release-packages.yml | \
-		publish-mcp-registry.yml)
+		publish-mcp-registry.yml | deploy.yml | box-sshd-hardening.yml)
 		echo prod
 		;;
 	e2e-nightly.yml) echo nightly ;;
@@ -440,7 +570,7 @@ settle() {
 	if [ "$htotal" -gt 0 ] && [ "$hafter" -gt "$HETZNER_WEEKLY_CAP_CENTS" ]; then
 		rmdir "$lock" 2>/dev/null
 		refuse R-HETZNER "this command spends EUR $(eur "$htotal") on Hetzner:$desc" \
-			"Rolling 7-day Hetzner total EUR $(eur "$HETZNER_CENTS") + EUR $(eur "$htotal") = EUR $(eur "$hafter"), over the Hetzner cap of EUR $(eur "$HETZNER_WEEKLY_CAP_CENTS") (about USD 20; maintainer ruling 2026-12-20). A Hetzner full bar is priced EUR 15.50, so only one fits a week. AWS and Azure run on credits with no weekly cap: prove it there (-f provider=aws|azure), or wait for the oldest Hetzner charge to leave the window (pnpm spend:status)."
+			"Rolling 7-day Hetzner total EUR $(eur "$HETZNER_CENTS") + EUR $(eur "$htotal") = EUR $(eur "$hafter"), over the Hetzner cap of EUR $(eur "$HETZNER_WEEKLY_CAP_CENTS") (about USD 20; maintainer ruling 2026-12-20). A Hetzner full bar is priced EUR $(hz_nightly_cents heavy 0; eur "$HZ_CENTS") at list prices (EUR $(hz_nightly_cents heavy 1; eur "$HZ_CENTS") with a rider). AWS and Azure run on credits with no weekly cap: prove it there (-f provider=aws|azure), or wait for the oldest Hetzner charge to leave the window (pnpm spend:status)."
 	fi
 	if [ "$after" -gt "$budget" ]; then
 		rmdir "$lock" 2>/dev/null
@@ -718,11 +848,11 @@ rule_workflow() {
 		return 0
 	fi
 	if [ "$class" = selfhost ]; then
-		charge C-SELFHOST 100 hetzner "gh workflow run $file"
+		charge C-SELFHOST $C_SELFHOST_CENTS hetzner "gh workflow run $file"
 		return 0
 	fi
 	# nightly
-	local heavy=0 keyless=0 grid=0 names="" maxcfg=0 provider=""
+	local heavy=0 keyless=0 grid=0 names="" maxcfg=0 provider="" shape=floor rider=0
 	for a in "${inputs[@]}"; do
 		k="${a%%=*}"
 		v="${a#*=}"
@@ -744,10 +874,22 @@ rule_workflow() {
 				heavy=$((heavy + 1))
 				names="$names $k"
 			fi
+			shape=heavy
 			;;
-		fabric_demo=true | secrets_xacct=true | xacct_registry=true)
+		fabric_demo=true)
 			heavy=$((heavy + 1))
 			names="$names $k"
+			rider=1
+			[ "$shape" = heavy ] || shape=demo
+			;;
+		secrets_xacct=true | xacct_registry=true)
+			heavy=$((heavy + 1))
+			names="$names $k"
+			# @mut hz-rider
+			rider=1
+			;;
+		dimension=templates)
+			case "$shape" in floor) shape=templates ;; esac
 			;;
 		cli_demo_grid=true)
 			heavy=$((heavy + 1))
@@ -760,13 +902,16 @@ rule_workflow() {
 				keyless=1
 				names="$names $k"
 			fi
+			rider=1
 			;;
 		esac
 	done
 	# The providers the run reaches: cli_demo_grid ignores `provider` and runs four; otherwise the
-	# one named, or the input's default, hetzner. Each is priced on its own: a credit-funded one is
-	# C-CREDIT at 0, a paid one C-NIGHTLY attributed to it, and the floor goes to the first paid one.
-	local plist p cents floor=50
+	# one named, or the input's default, hetzner. Each leg is its own job and its own cluster, so each
+	# is priced on its own: a credit-funded one is C-CREDIT at 0; hetzner from its list prices (one
+	# cluster of the run's largest shape for the job's timeout, hz_nightly_cents); any other paid
+	# cloud (gcp, alibaba — not yet re-priced) 50 + 1500 per heavy input + 300 for keyless_db.
+	local plist p cents
 	if [ "$grid" = 1 ]; then plist="hetzner aws gcp azure"; else plist="${provider:-hetzner}"; fi
 	for p in $plist; do
 		# @mut-sub credit-nightly s/is_credit "\$p"/false/
@@ -774,9 +919,15 @@ rule_workflow() {
 			charge C-CREDIT 0 "$p" "gh workflow run e2e-nightly.yml (provider=$p, credit-funded:${names:- floor only})"
 			continue
 		fi
-		cents=$((floor + heavy * 1500 + keyless * 300))
-		charge C-NIGHTLY "$cents" "$p" "gh workflow run e2e-nightly.yml (provider=$p: $([ "$floor" = 0 ] || echo 'floor + ')$heavy heavy + $keyless keyless:${names:- none})"
-		floor=0
+		if [ "$p" = hetzner ]; then
+			# the grid's hetzner leg is the cli-demo dimension on the floor shape
+			[ "$grid" = 1 ] && [ "$shape" != heavy ] && shape=floor
+			hz_nightly_cents "$shape" "$rider"
+			charge C-NIGHTLY "$HZ_CENTS" hetzner "gh workflow run e2e-nightly.yml (provider=hetzner: $shape shape, $([ "$rider" = 1 ] && echo $HZ_NIGHTLY_RIDER_MIN || echo $HZ_NIGHTLY_MIN) min at Hetzner list prices:${names:- none})"
+			continue
+		fi
+		cents=$((50 + heavy * 1500 + keyless * 300))
+		charge C-NIGHTLY "$cents" "$p" "gh workflow run e2e-nightly.yml (provider=$p: floor + $heavy heavy + $keyless keyless:${names:- none})"
 	done
 }
 
@@ -878,7 +1029,7 @@ rule_rerun() {
 		return 0
 		;;
 	selfhost)
-		charge C-RERUN 100 hetzner "gh run rerun $id ($wf)"
+		charge C-RERUN $C_SELFHOST_CENTS hetzner "gh run rerun $id ($wf)"
 		return 0
 		;;
 	credit)
@@ -915,10 +1066,23 @@ rule_rerun() {
 		provs="$provs $prov"
 	done <<<"$jobs"
 	[ -z "$credit" ] || charge C-CREDIT 0 "" "gh run rerun $id (e2e-nightly, credit-funded Provision job(s):$credit)"
-	if [ "$ev" = schedule ]; then per=50; else per=1550; fi
+	# A run object carries no inputs. A SCHEDULED run is the floor dimension, but a standing repo
+	# variable (E2E_KEYLESS_DB, E2E_FABRIC_DEMO, …) can add a rider, so its hetzner job is priced as the
+	# floor at the rider timeout; a DISPATCHED one may have been anything, so the heavy shape at the
+	# rider timeout. Other paid clouds keep 50 / 1550.
+	local hzper
+	if [ "$ev" = schedule ]; then
+		per=50
+		hz_nightly_cents floor 1
+	else
+		per=1550
+		hz_nightly_cents heavy 1
+	fi
+	hzper=$HZ_CENTS
 	for prov in $(printf '%s\n' $provs | sort -u); do
 		count="$(printf '%s\n' $provs | grep -cx "$prov")"
-		cents=$((count * per))
+		# @mut-sub hz-rerun s/count \* hzper/count * per/
+		if [ "$prov" = hetzner ]; then cents=$((count * hzper)); else cents=$((count * per)); fi
 		charge C-RERUN "$cents" "$prov" "gh run rerun $id (e2e-nightly, $count Provision job(s) on $prov, $ev run)"
 	done
 	return 0
@@ -950,12 +1114,15 @@ rule_gh() {
 			case "$(wf_class "$f")" in
 			free | prod) return 0 ;;
 			# the nightly's provider is among the unread inputs: hetzner, its default, is the conservative read
-			nightly) charge C-NIGHTLY 50 hetzner "gh api …/workflows/$f/dispatches (floor)" ;;
+			nightly)
+				hz_nightly_cents floor 0
+				charge C-NIGHTLY "$HZ_CENTS" hetzner "gh api …/workflows/$f/dispatches (hetzner floor)"
+				;;
 			ai) charge C-AI 10 "" "gh api …/workflows/$f/dispatches" ;;
 			browseragent) charge C-BROWSER-AGENT 2100 "" "gh api …/workflows/$f/dispatches (runs unread: the default 3)" ;;
 			byomysql) charge C-BYOMYSQL 200 "" "gh api …/workflows/$f/dispatches" ;;
 			drill) charge C-DRILL 100 "" "gh api …/workflows/$f/dispatches" ;;
-			selfhost) charge C-SELFHOST 100 hetzner "gh api …/workflows/$f/dispatches" ;;
+			selfhost) charge C-SELFHOST $C_SELFHOST_CENTS hetzner "gh api …/workflows/$f/dispatches" ;;
 			credit)
 				charge C-CREDIT 0 "" "gh api …/workflows/$f/dispatches (aws/azure only, credit-funded)"
 				return 0
@@ -1001,7 +1168,45 @@ rule_hcloud() {
 	*) refuse R-HCLOUD "\`hcloud --context $ctx $res $verb\` mutates a project that is not disposable." \
 		"Only alethia-e2e and alethia-sandbox are agents' to change." ;;
 	esac
-	[ "$verb" = create ] && charge C-HCLOUD 100 hetzner "hcloud --context $ctx $res create"
+	[ "$verb" = create ] || return 0
+	# What a create BUYS, at list prices (see HETZNER LIST PRICES). A hand-made disposable resource is
+	# assumed to live a day (24 h) unless it is billed by the month; metadata costs nothing.
+	local typ="" size="" e4 hcents=""
+	for ((i = 1; i < n; i++)); do
+		case "${TOK[$i]}" in
+		--type) typ="${TOK[$((i + 1))]:-}" ;;
+		--type=*) typ="${TOK[$i]#--type=}" ;;
+		--size) size="${TOK[$((i + 1))]:-}" ;;
+		--size=*) size="${TOK[$i]#--size=}" ;;
+		esac
+	done
+	case "$res" in
+	# @mut-sub hcloud-metadata-free s/return 0 ;;/;;/
+	ssh-key | firewall | network | placement-group | certificate | zone | context) return 0 ;;
+	server)
+		e4="$(hz_type_e4 "$typ")"
+		# an unreadable or unknown type: the flat EUR 1.00 this rule charged before re-pricing
+		[ -n "$e4" ] && hcents=$((((e4 + HZ_E4_IPV4) * 24 * HZ_MARGIN_PCT + 9999) / 10000))
+		;;
+	load-balancer)
+		case "$typ" in
+		lb11 | "") e4=$HZ_E4_LB11 ;;
+		lb21) e4=336 ;;
+		lb31) e4=681 ;;
+		*) e4="" ;;
+		esac
+		[ -n "$e4" ] && hcents=$((((e4 + HZ_E4_IPV4) * 24 * HZ_MARGIN_PCT + 9999) / 10000))
+		;;
+	volume)
+		# EUR 0.0572 per GB-month, a whole month: an hcloud volume is the one thing guard-destroy
+		# cannot back up, so it is not assumed short-lived. Size unread: 10 GB, the CLI's minimum.
+		case "$size" in "" | *[!0-9]*) size=10 ;; esac
+		hcents=$(((size * 572 * HZ_MARGIN_PCT + 9999) / 10000))
+		;;
+	primary-ip) hcents=$(((50 * HZ_MARGIN_PCT + 99) / 100)) ;;   # EUR 0.50/month IPv4 (IPv6 is free)
+	floating-ip) hcents=$(((300 * HZ_MARGIN_PCT + 99) / 100)) ;; # EUR 3.00/month IPv4
+	esac
+	charge C-HCLOUD "${hcents:-100}" hetzner "hcloud --context $ctx $res create${typ:+ --type $typ}"
 	return 0
 }
 
@@ -1108,7 +1313,13 @@ main() {
 		if [[ "$SEG" =~ $LOCAL_E2E_RE ]]; then
 			local lprov=""
 		case "$SEG" in *hetzner*) lprov=hetzner ;; esac
-		charge C-LOCALE2E 1500 "$lprov" "${BASH_REMATCH[0]} (local real-cloud e2e)"
+		if [ "$lprov" = hetzner ]; then
+			# a local run has no job timeout: the heavy shape at the rider bound, as a dispatch's worst
+			hz_nightly_cents heavy 1
+			charge C-LOCALE2E "$HZ_CENTS" hetzner "${BASH_REMATCH[0]} (local real-cloud e2e, Hetzner list prices)"
+		else
+			charge C-LOCALE2E 1500 "" "${BASH_REMATCH[0]} (local real-cloud e2e)"
+		fi
 		fi
 		case "$prog" in
 		gh) rule_gh ;;
@@ -1127,6 +1338,8 @@ status() {
 	local budget=$((SPEND_BUDGET_EUR_7D * 100))
 	echo "Spend ledger: $LEDGER"
 	echo "Budget: EUR ${SPEND_BUDGET_EUR_7D} per rolling 7 days, of which Hetzner at most EUR $(eur "$HETZNER_WEEKLY_CAP_CENTS"); AWS and Azure run on credits (C-CREDIT, 0). Constants in hooks/guard-spend.sh."
+	hz_nightly_cents floor 0; local _hf=$HZ_CENTS; hz_nightly_cents heavy 0
+	echo "Hetzner e2e at list prices ($HZ_PRICES_ASOF): floor EUR $(eur "$_hf"), full bar EUR $(eur "$HZ_CENTS"); selfhost-nightly EUR $(eur "$C_SELFHOST_CENTS")."
 	echo ""
 	if [ -f "$LEDGER" ]; then
 		awk -v since=$((NOW - SPEND_WINDOW_SEC)) -v now="$NOW" '
@@ -1246,13 +1459,13 @@ STUB
 	c 100 'pnpm env:box'
 	c 100 'pnpm env:box --fresh'
 	c 100 'bash scripts/env.sh box'
-	c 50 'gh workflow run e2e-nightly.yml'
+	c 47 'gh workflow run e2e-nightly.yml' # hetzner floor at list prices (was 50)
 	c 0 'gh workflow run e2e-nightly.yml --ref dev -f provider=aws' # C-CREDIT (was 50)
-	c 1550 'gh workflow run e2e-nightly.yml -f full_bar=true'
+	c 212 'gh workflow run e2e-nightly.yml -f full_bar=true' # hetzner heavy shape, 230 min (was 1550)
 	# C-CREDIT: an explicit credit-funded provider is free; every other provider, and the default, is not.
 	c 0 'gh workflow run e2e-nightly.yml --ref dev -f provider=azure -f full_bar=true'
 	c 0 'gh workflow run e2e-nightly.yml -f provider=aws -f full_bar=true -f keyless_db=postgres'
-	c 1550 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	c 212 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	c 1550 'gh workflow run e2e-nightly.yml -f provider=gcp -f full_bar=true'
 	c 1550 'gh workflow run e2e-nightly.yml -f provider=alibaba -f full_bar=true'
 	# …and free is not unrecorded: the 0-cent dispatch still writes its C-CREDIT line, so the ledger
@@ -1263,17 +1476,21 @@ STUB
 		bad "a credit-funded dispatch is allowed AND recorded as C-CREDIT at 0 (rc=$RC, ledger: $(head -c 200 "$ledger"))"
 	fi
 	: >"$ledger"
-	c 1550 'gh workflow run e2e-nightly.yml -f dimension=maxconfig'
-	c 1550 'gh workflow run e2e-nightly.yml -f full_bar=true -f dimension=full'
-	c 1550 'gh workflow run e2e-nightly.yml -f dimension=full -f full_bar=true'
-	c 350 'gh workflow run e2e-nightly.yml --field keyless_db=postgres'
+	c 212 'gh workflow run e2e-nightly.yml -f dimension=maxconfig'
+	c 212 'gh workflow run e2e-nightly.yml -f full_bar=true -f dimension=full'
+	c 212 'gh workflow run e2e-nightly.yml -f dimension=full -f full_bar=true'
+	c 68 'gh workflow run e2e-nightly.yml --field keyless_db=postgres' # hetzner floor at the 350-min rider bound
 	c 0 'gh workflow run e2e-nightly.yml --ref dev -f provider=aws -f keyless_db=postgres' # C-CREDIT (was 350)
 	c 1850 'gh workflow run e2e-nightly.yml -f provider=gcp -f keyless_db=postgres -f full_bar=true'
-	c 50 'gh workflow run e2e-nightly.yml -f keyless_db='
-	c 1550 'gh workflow run e2e-nightly.yml -f fabric_demo=true'
+	c 47 'gh workflow run e2e-nightly.yml -f keyless_db='
+	c 198 'gh workflow run e2e-nightly.yml -f fabric_demo=true' # demo shape, rider bound
+	c 97 'gh workflow run e2e-nightly.yml -f dimension=templates'
+	c 144 'gh workflow run e2e-nightly.yml -f dimension=templates -f keyless_db=postgres'
+	c 319 'gh workflow run e2e-nightly.yml -f full_bar=true -f fabric_demo=true -f secrets_xacct=true' # ONE heavy cluster, rider bound
+	c 68 'gh workflow run e2e-nightly.yml -f secrets_xacct=true'
 	# two heavy inputs on one provider: 0.50 + 2 × 15 = 30.50 — each input is priced, not just the first
 	c 3050 'gh workflow run e2e-nightly.yml -f provider=gcp -f fabric_demo=true -f secrets_xacct=true'
-	c 1550 'gh workflow run "E2E Nightly (T2 · real cloud)" -f xacct_registry=true'
+	c 68 'gh workflow run "E2E Nightly (T2 · real cloud)" -f xacct_registry=true'
 	c 10 'gh workflow run e2e-ai-nightly.yml'
 	# the browser-agent acceptance: EUR 7 a run × runs (default 3), on the EUR 80 only
 	c 2100 'gh workflow run browser-agent-acceptance.yml'
@@ -1305,9 +1522,9 @@ STUB
 	c 100 'gh workflow run restore-drill.yml --ref main'
 	c 100 'gh run rerun 113'
 	# the weekly self-host L3 install on Hetzner: two small VMs, C-SELFHOST
-	c 100 'gh workflow run selfhost-nightly.yml'
-	c 100 'gh workflow run selfhost-nightly.yml -f tag=v1.0.0-alpha.4'
-	c 100 'gh run rerun 114'
+	c 81 'gh workflow run selfhost-nightly.yml'
+	c 81 'gh workflow run selfhost-nightly.yml -f tag=v1.0.0-alpha.4'
+	c 81 'gh run rerun 114'
 	# the one-click templates and the direct-mode stack proof run on aws/azure only: C-CREDIT at 0
 	# (ruling 2026-12-20), by dispatch, --json, raw api dispatch and rerun alike
 	c 0 'gh workflow run oneclick-aws.yml'
@@ -1328,19 +1545,19 @@ STUB
 	c 100 'gh workflow run --ref dev'
 	c 100 'gh --repo o/r workflow run not-a-workflow.yml'
 	# --json inputs on stdin: the surcharge rides ON TOP of the workflow's own price
-	c 150 'gh workflow run e2e-nightly.yml --json'
+	c 147 'gh workflow run e2e-nightly.yml --json'
 	c 110 'gh workflow run e2e-ai-nightly.yml --json'
 	c 300 'gh workflow run byo-users-managed-mysql.yml --json'
 	c 200 'gh workflow run restore-drill.yml --json'
-	c 200 'gh workflow run selfhost-nightly.yml --json'
+	c 181 'gh workflow run selfhost-nightly.yml --json'
 	c 0 'gh workflow run oneclick-azure.yml --json'
-	c 1650 'gh workflow run e2e-nightly.yml --json -f full_bar=true'
+	c 312 'gh workflow run e2e-nightly.yml --json -f full_bar=true'
 	# a raw gh api dispatch: the workflow's no-input price + C-UNKNOWN; free/prod stay free
-	c 150 'gh api -X POST repos/o/r/actions/workflows/e2e-nightly.yml/dispatches -f ref=dev'
+	c 147 'gh api -X POST repos/o/r/actions/workflows/e2e-nightly.yml/dispatches -f ref=dev'
 	c 110 'gh api -X POST repos/o/r/actions/workflows/e2e-ai-nightly.yml/dispatches -f ref=dev'
 	c 300 'gh api -X POST repos/o/r/actions/workflows/byo-users-managed-mysql.yml/dispatches -f ref=dev'
 	c 200 'gh api -X POST repos/o/r/actions/workflows/restore-drill.yml/dispatches -f ref=main'
-	c 200 'gh api -X POST repos/o/r/actions/workflows/selfhost-nightly.yml/dispatches -f ref=dev'
+	c 181 'gh api -X POST repos/o/r/actions/workflows/selfhost-nightly.yml/dispatches -f ref=dev'
 	c 0 'gh api -X POST repos/o/r/actions/workflows/selfhost-stack-proof.yml/dispatches -f ref=dev'
 	c 100 'gh api -X POST repos/o/r/actions/workflows/not-in-the-table.yml/dispatches -f ref=dev'
 	c 100 'gh api -X POST /repos/o/r/actions/workflows/123456/dispatches -f ref=dev'
@@ -1374,10 +1591,24 @@ STUB
 	fi
 	: >"$ledger"
 	c 1500 'bash scripts/e2e/keyless-db-e2e.sh'
-	c 1500 './scripts/e2e/provisioning-e2e.sh --provider hetzner'
-	c 100 'hcloud --context alethia-e2e server create --name x --type cx22'
+	c 319 './scripts/e2e/provisioning-e2e.sh --provider hetzner'
+	c 100 'hcloud --context alethia-e2e server create --name x --type cx22' # retired type: the flat fallback
+	c 28 'hcloud --context alethia-e2e server create --name x --type cx23'
+	c 93 'hcloud --context alethia-e2e server create --name x --type=cpx22'
+	c 167 'hcloud --context alethia-sandbox server create --type cpx32 --name x'
+	c 35 'hcloud --context alethia-e2e load-balancer create --name lb --type lb11 --location nbg1'
+	c 69 'hcloud --context alethia-e2e volume create --name v --size 10'
+	c 60 'hcloud --context alethia-e2e primary-ip create --type ipv4 --name ip'
+	c 360 'hcloud --context alethia-e2e floating-ip create --type ipv4 --home-location nbg1'
+	# metadata buys nothing: free (re-priced 2026-12-22; an ssh-key create was charged EUR 1.00)
+	c 0 'hcloud --context alethia-e2e ssh-key create --name k --public-key-from-file k.pub'
+	c 0 'hcloud --context alethia-e2e firewall create --name fw'
+	c 0 'hcloud --context alethia-sandbox network create --name n --ip-range 10.0.0.0/16'
+	c 0 'hcloud --context alethia-e2e placement-group create --name pg --type spread'
+	c 0 'hcloud --context alethia-e2e server add-label x a=b'
+	c 0 'hcloud --context alethia-e2e firewall add-rule fw --direction in --protocol tcp --port 22 --source-ips 1.2.3.4/32'
 	c 100 'HCLOUD_CONTEXT=alethia-sandbox hcloud server create --name x'
-	c 200 'pnpm env:box && hcloud --context alethia-e2e volume create --name v --size 10'
+	c 169 'pnpm env:box && hcloud --context alethia-e2e volume create --name v --size 10'
 	# any spelling that runs the script is charged, and checked for the reaper
 	c 100 '/opt/homebrew/bin/pnpm env:box'
 	c 100 'npx pnpm env:box'
@@ -1389,15 +1620,15 @@ STUB
 	c 100 'bash scripts/harness.sh env:box --fresh'
 	c 0 'bash scripts/harness.sh env:status'
 	# boolean inputs are case-insensitive
-	c 1550 'gh workflow run e2e-nightly.yml -f full_bar=TRUE'
+	c 212 'gh workflow run e2e-nightly.yml -f full_bar=TRUE'
 	# gh's global flags before the subcommand (B1)
-	c 1550 'gh -R alethialabs-io/alethialabs workflow run e2e-nightly.yml -f full_bar=true'
-	c 50 'gh --repo=o/r workflow run e2e-nightly.yml'
+	c 212 'gh -R alethialabs-io/alethialabs workflow run e2e-nightly.yml -f full_bar=true'
+	c 47 'gh --repo=o/r workflow run e2e-nightly.yml'
 	# A wrapper command in front is priced exactly like the bare command (#56: `timeout 60 gh
 	# workflow run …` dispatched a run and appended NO ledger line). Every spelling below must charge
 	# what the bare hetzner full bar charges — in every segment of a chain, not only the first.
 	local _w _bare='gh workflow run e2e-nightly.yml --ref dev -f provider=hetzner -f full_bar=true'
-	c 1550 "$_bare"
+	c 212 "$_bare"
 	for _w in 'timeout 60' 'timeout 1.5m' 'timeout -s KILL 60' 'timeout --signal=TERM -k 5 60' \
 		'timeout --preserve-status --foreground -v 60' 'timeout $T' 'gtimeout 60' \
 		'nice' 'nice -n 10' 'nice -n10' 'nice -10' 'nice --adjustment=5' 'nohup' 'command' 'command --' \
@@ -1405,9 +1636,9 @@ STUB
 		'caffeinate' 'caffeinate -i' 'caffeinate -dims' 'caffeinate -t 600' 'caffeinate -it 600' \
 		'stdbuf -oL' 'stdbuf -o L' 'FOO=bar' 'A=1 B="x y"' 'sudo -E' 'sudo -u bob' 'exec' \
 		'nohup timeout 60' 'FOO=1 env BAR=2 nice -n 5 timeout -k 5 60 caffeinate -i command'; do
-		c 1550 "$_w $_bare"
-		c 1550 "cd /tmp && $_w $_bare"
-		c 1550 "true; $_w $_bare 2>&1 | tail -3"
+		c 212 "$_w $_bare"
+		c 212 "cd /tmp && $_w $_bare"
+		c 212 "true; $_w $_bare 2>&1 | tail -3"
 	done
 	# …and a credit-funded dispatch behind one is still RECORDED, at 0 (the issue's own command)
 	: >"$ledger"
@@ -1420,14 +1651,14 @@ STUB
 	c 0 'command -v gh'
 	c 0 'timeout 60'
 	# gh run rerun is priced from the run it reruns
-	c 100 'gh run rerun 104 --failed'
-	c 100 'gh run rerun 104' # hetzner + gcp; the aws job is credit-funded
+	c 118 'gh run rerun 104 --failed' # hetzner 68 (scheduled: floor at the rider bound) + gcp 50
+	c 118 'gh run rerun 104' # hetzner + gcp; the aws job is credit-funded
 	c 0 'gh run rerun 104 --job 5552'
-	c 50 'gh run rerun --job 5551'
+	c 68 'gh run rerun --job 5551'
 	# a dispatched run's hetzner job is priced, its azure job is not
-	c 1550 'gh run rerun 117 --failed'
+	c 319 'gh run rerun 117 --failed' # dispatched: hetzner heavy at the rider bound
 	# a redirection is the shell's, never the run id (#7281)
-	c 50 'gh run rerun --job 5551 2>&1 | tail -2'
+	c 68 'gh run rerun --job 5551 2>&1 | tail -2'
 	c 200 'gh run rerun 112 2>&1'
 	c 200 'gh run rerun 112 > /tmp/out.log 2>&1'
 	c 200 'gh run rerun 112 &>/tmp/out.log'
@@ -1459,12 +1690,15 @@ STUB
 	grep -q 'rerun <no id>' "$tmp/stderr" && pass=$((pass + 1)) || bad "a rerun with no id is refused by name: $(cat "$tmp/stderr")"
 	t block 'gh run rerun --failed'
 	# cli_demo_grid reaches four providers, of which aws and azure are credit-funded: priced on
-	# hetzner (0.50 + 15) and gcp (15) only = 30.50
-	c 3050 'gh workflow run e2e-nightly.yml -f dimension=cli-demo -f cli_demo_grid=true'
-	# a second heavy input: hetzner 0.50 + 2 × 15 = 30.50 alone, over the Hetzner cap on its own
-	t block 'gh workflow run e2e-nightly.yml -f dimension=cli-demo -f cli_demo_grid=true -f fabric_demo=true'
-	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 0.00 + EUR 30.50 = EUR 30.50' "$tmp/stderr" && pass=$((pass + 1)) ||
-		bad "a command over the Hetzner cap on its own is refused by the Hetzner cap: $(cat "$tmp/stderr")"
+	# hetzner (its floor-shaped cli-demo leg, 0.47) and gcp (0.50 + 15) only = 15.97
+	c 1597 'gh workflow run e2e-nightly.yml -f dimension=cli-demo -f cli_demo_grid=true'
+	# a second heavy input: hetzner's leg is still the floor shape (at the rider bound), gcp 0.50 + 2 × 15
+	c 3118 'gh workflow run e2e-nightly.yml -f dimension=cli-demo -f cli_demo_grid=true -f fabric_demo=true'
+	# a Hetzner charge that crosses the cap is refused by the Hetzner cap, naming the sum
+	printf '{"ts":%s,"cents":1700,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$(date +%s)" >"$ledger"
+	t block 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 17.00 + EUR 2.12 = EUR 19.12' "$tmp/stderr" && pass=$((pass + 1)) ||
+		bad "a hetzner charge over the Hetzner cap is refused by the Hetzner cap: $(cat "$tmp/stderr")"
 
 	# ── the budget: a rolling window, and only the window ──
 	now="$(date +%s)"
@@ -1482,12 +1716,14 @@ STUB
 	now="$(date +%s)"
 	: >"$ledger"
 	run 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
-	[ "$RC" = 0 ] && jq -se 'length == 1 and .[0].provider == "hetzner" and .[0].cents == 1550' "$ledger" >/dev/null 2>&1 &&
+	[ "$RC" = 0 ] && jq -se 'length == 1 and .[0].provider == "hetzner" and .[0].cents == 212' "$ledger" >/dev/null 2>&1 &&
 		pass=$((pass + 1)) || bad "a hetzner full bar is allowed and its line carries provider=hetzner (rc=$RC): $(cat "$ledger")"
-	# …and a SECOND within the week is refused, though the EUR 80 total has EUR 64.50 of room
+	# at list prices EIGHT full bars fit in the EUR 18 (8 × 2.12 = 16.96), and the ninth does not
+	for _i in 2 3 4 5 6 7 8; do run 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'; done
+	[ "$RC" = 0 ] && [ "$(cents_in_ledger)" = 1696 ] && pass=$((pass + 1)) || bad "eight hetzner full bars fit the Hetzner cap (rc=$RC, ledger=$(cents_in_ledger)): $(cat "$tmp/stderr")"
 	t block 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
-	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 15.50 + EUR 15.50 = EUR 31.00, over the Hetzner cap of EUR 18.00' "$tmp/stderr" &&
-		pass=$((pass + 1)) || bad "a second hetzner full bar in 7 days is refused by the Hetzner cap: $(cat "$tmp/stderr")"
+	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 16.96 + EUR 2.12 = EUR 19.08, over the Hetzner cap of EUR 18.00' "$tmp/stderr" &&
+		pass=$((pass + 1)) || bad "a ninth hetzner full bar in 7 days is refused by the Hetzner cap: $(cat "$tmp/stderr")"
 	t block 'gh workflow run e2e-nightly.yml -f full_bar=true' # no provider = hetzner
 	# the cap is Hetzner's alone: a gcp run and a credit-funded run in the same week are not refused by it
 	run 'gh workflow run e2e-nightly.yml -f provider=gcp -f full_bar=true'
@@ -1504,17 +1740,17 @@ STUB
 	t block 'gh workflow run selfhost-nightly.yml'
 	# a line with provider "" or another cloud is not Hetzner's, whatever its rule
 	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"x","provider":"gcp"}\n{"ts":%s,"cents":1550,"rule":"C-BOX","action":"x","provider":""}\n' "$now" "$now" >"$ledger"
-	c 1550 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	c 212 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	# a line from before the provider field is attributed from its rule: an old nightly counts as Hetzner
-	printf '{"ts":%s,"utc":"x","cents":1550,"eur":"15.50","rule":"C-NIGHTLY","action":"gh workflow run e2e-nightly.yml (floor + 1 heavy + 0 keyless × 1 provider(s): full_bar)"}\n' "$now" >"$ledger"
+	printf '{"ts":%s,"utc":"x","cents":1700,"eur":"17.00","rule":"C-NIGHTLY","action":"gh workflow run e2e-nightly.yml (floor + 1 heavy + 0 keyless × 1 provider(s): full_bar)"}\n' "$now" >"$ledger"
 	t block 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	grep -q 'R-HETZNER' "$tmp/stderr" && pass=$((pass + 1)) || bad "a legacy C-NIGHTLY line counts toward the Hetzner cap: $(cat "$tmp/stderr")"
 	# …and an old one-click line does not
 	printf '{"ts":%s,"utc":"x","cents":1550,"eur":"15.50","rule":"C-ONECLICK","action":"gh workflow run oneclick-aws.yml"}\n' "$now" >"$ledger"
-	c 1550 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	c 212 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	# outside the 7-day window a Hetzner charge no longer counts
 	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","provider":"hetzner"}\n' $((now - 8 * 86400)) >"$ledger"
-	c 1550 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
+	c 212 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	: >"$ledger"
 
 	# ── hard refusals ──
