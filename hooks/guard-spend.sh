@@ -374,7 +374,8 @@ OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml prod-re
 # have landed on the app's dev and are no longer listed here.
 # --self-test accepts each as absent OR present; once a file has landed, its entry here is inert and
 # may be dropped.
-PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml runner-template-proof.yml"
+# platform-kind.yml (class free: kind on a GitHub-hosted runner, no cloud, no secrets) lands with app #9830.
+PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml runner-template-proof.yml platform-kind.yml"
 wf_class() {
 	case "$1" in
 	ci.yml | exercise-cli-nightly.yml | exercise-plan-sweep.yml | exercise-mcp-nightly.yml | exercise-state-nightly.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
@@ -386,7 +387,8 @@ wf_class() {
 		ui-conformance-scoreboard.yml | agent-evals.yml | restore-drill-selftest.yml | actions-cache-prune.yml | \
 		selfhost-static.yml | selfhost-compose.yml | selfhost-release.yml | selfhost-helm.yml | \
 		e2e-sso.yml | oneclick-static.yml | image-hygiene.yml | programme-live.yml | capture-plan-fixtures.yml | \
-		prod-readonly-query.yml | stripe-webhook-health.yml | deploy-dry-run.yml | overlay-image.yml | daily.yml | close.yml)
+		prod-readonly-query.yml | stripe-webhook-health.yml | deploy-dry-run.yml | overlay-image.yml | daily.yml | close.yml | \
+		platform-kind.yml)
 		echo free
 		;;
 	deploy-*.yml | release-cli.yml | release-runner.yml | release-platform.yml | release-chart.yml | release-please.yml | publish-cli-release-metadata.yml | \
