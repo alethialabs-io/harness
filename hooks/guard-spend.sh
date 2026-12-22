@@ -1081,7 +1081,7 @@ rule_rerun() {
 	hzper=$HZ_CENTS
 	for prov in $(printf '%s\n' $provs | sort -u); do
 		count="$(printf '%s\n' $provs | grep -cx "$prov")"
-		# @mut-sub hz-rerun s/\$hzper/\$per/
+		# @mut-sub hz-rerun s/count \* hzper/count * per/
 		if [ "$prov" = hetzner ]; then cents=$((count * hzper)); else cents=$((count * per)); fi
 		charge C-RERUN "$cents" "$prov" "gh run rerun $id (e2e-nightly, $count Provision job(s) on $prov, $ev run)"
 	done
