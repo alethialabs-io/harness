@@ -375,12 +375,13 @@ OPS_REPO_WORKFLOWS="backup-status.yml restore-drill.yml spend-report.yml prod-re
 # --self-test accepts each as absent OR present; once a file has landed, its entry here is inert and
 # may be dropped.
 # platform-kind.yml (class free: kind on a GitHub-hosted runner, no cloud, no secrets) lands with app #9830.
-PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml runner-template-proof.yml platform-kind.yml"
+# e2e-proof-pr.yml (class free: reads a finished nightly's artifacts and opens a PR, no cloud) lands with app #10054.
+PLANNED_WORKFLOWS="selfhost-stack-proof.yml image-hygiene.yml browser-agent-acceptance.yml runner-template-proof.yml platform-kind.yml e2e-proof-pr.yml"
 wf_class() {
 	case "$1" in
 	ci.yml | exercise-cli-nightly.yml | exercise-plan-sweep.yml | exercise-mcp-nightly.yml | exercise-state-nightly.yml | release-gate.yml | release-gate-label.yml | codeql.yml | validate-runner.yml | workflow-health.yml | \
 		merge-signal-health.yml | addon-render-determinism.yml | catalog-drift.yml | compat-drift.yml | \
-		posthog-error-issues.yml | gate-fixme-currency.yml | template-proof-currency.yml | programme.yml | \
+		posthog-error-issues.yml | gate-fixme-currency.yml | template-proof-currency.yml | programme.yml | e2e-proof-pr.yml | \
 		go-floors-rerecord.yml | e2e-issuer-health.yml | e2e-orphan-reaper.yml | hcloud-zone-probe.yml | hcloud-image-cache-prune.yml | \
 		branch-flow-guard.yml | cla.yml | close-on-dev-merge.yml | byo-admission-kind.yml | \
 		spend-report.yml | dependabot-overrides-sync.yml | backup-status.yml | stripe-setup.yml | version-packages.yml | \
