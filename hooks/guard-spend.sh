@@ -62,6 +62,15 @@
 #                      Several heavy inputs on one hetzner leg are ONE cluster, priced once. Was a flat
 #                      50 floor + 1500 per heavy input (full bar 1550): the "EUR 10–20" managed-cloud
 #                      midpoint, ~7x what the Hetzner list prices say the worst case can cost.
+#                      CIVO (#10057; dispatch-only and FLOOR-only — the app workflow's gate refuses
+#                      every other dimension before anything is built):
+#                20    one g4s.kube.medium node (USD 20/month list) + its CCM load balancer
+#                      (USD 10/month) held for up to 4 hours, × ~1.2, rounded up. The template's
+#                      hand-run floor proof on 2026-12-27 cost ~USD 0.35 for three short clusters
+#                      on the account's credit. The account's backstop is a personal card, so it is
+#                      priced, not treated as credit. A heavy input on civo falls to the GCP/ALIBABA
+#                      formula below: it buys nothing (the gate refuses it), and the guard must not
+#                      price lower than a run it cannot see refused.
 #                      GCP and ALIBABA (not yet re-priced; no credits yet):
 #                50    the green floor,
 #               +1500  for EACH heavy input, PER PROVIDER the run reaches: full_bar, fabric_demo,
@@ -247,6 +256,11 @@ HZ_MARGIN_PCT=120
 # rider (fabric_demo, keyless_db, secrets_xacct, xacct_registry) is on, else 230.
 HZ_NIGHTLY_MIN=230
 HZ_NIGHTLY_RIDER_MIN=350
+# One civo floor leg (#10057), in cents: a g4s.kube.medium node (USD 20/month ≈ 0.0274/h) and the
+# cloud controller's load balancer (USD 10/month ≈ 0.0137/h) held for the whole 230-min provision
+# timeout, × 1.2: 0.041 × 3.83 h × 1.2 ≈ USD 0.19. Civo list prices, https://www.civo.com/pricing,
+# read 2026-12-27. Rounded up to 20.
+C_CIVO_NIGHTLY_CENTS=20
 
 # hz_type_e4 <server type> — the hourly price of a Hetzner server type in e4 (dearest EU location),
 # or nothing for a type not in the table (the caller then falls back to a conservative flat price).
@@ -931,6 +945,10 @@ rule_workflow() {
 			charge C-NIGHTLY "$HZ_CENTS" hetzner "gh workflow run e2e-nightly.yml (provider=hetzner: $shape shape, $([ "$rider" = 1 ] && echo $HZ_NIGHTLY_RIDER_MIN || echo $HZ_NIGHTLY_MIN) min at Hetzner list prices:${names:- none})"
 			continue
 		fi
+		if [ "$p" = civo ] && [ "$heavy" = 0 ] && [ "$keyless" = 0 ]; then
+			charge C-NIGHTLY "$C_CIVO_NIGHTLY_CENTS" civo "gh workflow run e2e-nightly.yml (provider=civo: floor, one g4s.kube.medium for up to 4 h at Civo list prices)"
+			continue
+		fi
 		cents=$((50 + heavy * 1500 + keyless * 300))
 		charge C-NIGHTLY "$cents" "$p" "gh workflow run e2e-nightly.yml (provider=$p: floor + $heavy heavy + $keyless keyless:${names:- none})"
 	done
@@ -1087,7 +1105,14 @@ rule_rerun() {
 	for prov in $(printf '%s\n' $provs | sort -u); do
 		count="$(printf '%s\n' $provs | grep -cx "$prov")"
 		# @mut-sub hz-rerun s/count \* hzper/count * per/
-		if [ "$prov" = hetzner ]; then cents=$((count * hzper)); else cents=$((count * per)); fi
+		if [ "$prov" = hetzner ]; then
+			cents=$((count * hzper))
+		elif [ "$prov" = civo ]; then
+			# civo runs the floor only, dispatched or not (the app workflow's gate refuses the rest).
+			cents=$((count * C_CIVO_NIGHTLY_CENTS))
+		else
+			cents=$((count * per))
+		fi
 		charge C-RERUN "$cents" "$prov" "gh run rerun $id (e2e-nightly, $count Provision job(s) on $prov, $ev run)"
 	done
 	return 0
@@ -1606,6 +1631,7 @@ case "$*" in
 *actions/runs/118*) echo ".github/workflows/oneclick-azure.yml workflow_dispatch" ;;
 *actions/runs/119*) echo ".github/workflows/browser-agent-acceptance.yml workflow_dispatch" ;;
 *actions/runs/120*) echo ".github/workflows/browser-agent-acceptance.yml workflow_dispatch" ;;
+*actions/runs/121*) echo ".github/workflows/e2e-nightly.yml workflow_dispatch" ;;
 *actions/runs/106*) echo '{"message":"Not Found","documentation_url":"x","status":"404"}'; echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
 "run view 104 "*)
 	printf '1\tsuccess\tResolve dimension\n5551\tfailure\tProvision + verify + teardown (real cloud) (hetzner)\n'
@@ -1616,6 +1642,7 @@ case "$*" in
 "run view 117 "*)
 	printf '7101\tfailure\tProvision + verify + teardown (real cloud) (hetzner)\n7102\tfailure\tProvision + verify + teardown (real cloud) (azure)\n'
 	;;
+"run view 121 "*) printf '7201\tfailure\tProvision + verify + teardown (real cloud) (civo)\n' ;;
 *) exit 1 ;;
 esac
 STUB
@@ -1672,6 +1699,11 @@ STUB
 	c 212 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	c 1550 'gh workflow run e2e-nightly.yml -f provider=gcp -f full_bar=true'
 	c 1550 'gh workflow run e2e-nightly.yml -f provider=alibaba -f full_bar=true'
+	# civo (#10057): a floor leg at Civo list prices; a heavy input falls to the managed formula.
+	c 20 'gh workflow run e2e-nightly.yml -f provider=civo'
+	c 20 'gh workflow run e2e-nightly.yml --ref dev -f provider=civo -f dimension=floor'
+	c 1550 'gh workflow run e2e-nightly.yml -f provider=civo -f full_bar=true'
+	c 350 'gh workflow run e2e-nightly.yml -f provider=civo -f keyless_db=postgres'
 	# …and free is not unrecorded: the 0-cent dispatch still writes its C-CREDIT line, so the ledger
 	# shows every credit-funded run. A cents-only check cannot see a skipped charge at 0.
 	: >"$ledger"
@@ -1867,6 +1899,7 @@ STUB
 	c 200 'gh run rerun 112 > /tmp/out.log 2>&1'
 	c 200 'gh run rerun 112 &>/tmp/out.log'
 	c 0 'gh run rerun 105 --failed' # its one failed job is aws: C-CREDIT
+	c 20 'gh run rerun 121 --failed' # a dispatched civo leg is the floor (#10057), not the 1550 managed bound
 	c 10 'gh run rerun 103'
 	c 0 'gh run rerun 101'
 	# a production workflow's rerun is free, whatever event started it
