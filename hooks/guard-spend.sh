@@ -945,6 +945,7 @@ rule_workflow() {
 			charge C-NIGHTLY "$HZ_CENTS" hetzner "gh workflow run e2e-nightly.yml (provider=hetzner: $shape shape, $([ "$rider" = 1 ] && echo $HZ_NIGHTLY_RIDER_MIN || echo $HZ_NIGHTLY_MIN) min at Hetzner list prices:${names:- none})"
 			continue
 		fi
+		# @mut-sub civo-nightly s/"\$p" = civo/"\$p" = never/
 		if [ "$p" = civo ] && [ "$heavy" = 0 ] && [ "$keyless" = 0 ]; then
 			charge C-NIGHTLY "$C_CIVO_NIGHTLY_CENTS" civo "gh workflow run e2e-nightly.yml (provider=civo: floor, one g4s.kube.medium for up to 4 h at Civo list prices)"
 			continue
@@ -1104,11 +1105,12 @@ rule_rerun() {
 	hzper=$HZ_CENTS
 	for prov in $(printf '%s\n' $provs | sort -u); do
 		count="$(printf '%s\n' $provs | grep -cx "$prov")"
-		# @mut-sub hz-rerun s/count \* hzper/count * per/
 		if [ "$prov" = hetzner ]; then
+			# @mut-sub hz-rerun s/count \* hzper/count * per/
 			cents=$((count * hzper))
 		elif [ "$prov" = civo ]; then
 			# civo runs the floor only, dispatched or not (the app workflow's gate refuses the rest).
+			# @mut-sub civo-rerun s/C_CIVO_NIGHTLY_CENTS/per/
 			cents=$((count * C_CIVO_NIGHTLY_CENTS))
 		else
 			cents=$((count * per))
