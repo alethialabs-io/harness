@@ -1667,6 +1667,11 @@ ALETHIA_LICENSE_ACTIVE=false
 # Pinned, as prod pins it: unset means auto, a mode no real deployment runs (#6158).
 ALETHIA_EDITION=$edition
 ALETHIA_RUNNER_OPERATOR=self
+# Connector auto-pairing, on in every env (founder ruling 2026-12-29: "minimum friction for the
+# user. ALWAYS"). The keyless setup script POSTs the ids it created to <url>/api/connectors/pair;
+# it needs only this console's public https URL above. Not a secret, so dotenv_reconcile appends
+# it to an env that predates it on its next env:up.
+ALETHIA_CONNECTOR_PAIRING_ENABLED=true
 PORT=$cport
 ENV
 }
