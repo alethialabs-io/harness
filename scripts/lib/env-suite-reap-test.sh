@@ -629,7 +629,8 @@ SH
 	# by hand, no trailing newline. Its secrets must come through byte-for-byte.
 	legacy() { # <file> [drop-key]
 		dotenv_render_old >"$1.full"
-		grep -v -e '^ALETHIA_SANDBOX=' -e '^ALETHIA_LICENSE_ACTIVE=' -e '^ALETHIA_EDITION=' ${2:+-e "^$2="} "$1.full" |
+		grep -v -e '^ALETHIA_SANDBOX=' -e '^ALETHIA_LICENSE_ACTIVE=' -e '^ALETHIA_EDITION=' \
+			-e '^ALETHIA_CONNECTOR_PAIRING_ENABLED=' ${2:+-e "^$2="} "$1.full" |
 			sed 's/^ALETHIA_DB_PORT=5433$/ALETHIA_DB_PORT=6543/' >"$1.tmp"
 		printf '%s' "$(cat "$1.tmp")" >"$1"
 		rm -f "$1.full" "$1.tmp"
@@ -648,6 +649,8 @@ SH
 	grep -qx 'BETTER_AUTH_SECRET=NEWSECRET1' "$dv/new.env" || bad "a first mint did not write its secrets"
 	grep -qx 'ALETHIA_EDITION=enterprise' "$dv/new.env" ||
 		bad "a first mint left ALETHIA_EDITION unpinned (auto) — prod pins enterprise (#6158)"
+	grep -qx 'ALETHIA_CONNECTOR_PAIRING_ENABLED=true' "$dv/new.env" ||
+		bad "a first mint left connector auto-pairing off (ruling 2026-12-29: on everywhere)"
 	# C1b. A community-pinned mint pins community, and nothing else.
 	out="$(EDITION=community bash "$TMP/drive-dotenv.sh" "$TMP/dotenv.sh" "$dv/comm.env" "" 2>&1)" ||
 		bad "a community mint failed: $out"
@@ -665,6 +668,8 @@ SH
 	grep -qx 'ALETHIA_LICENSE_ACTIVE=false' "$dv/old.env" || bad "ALETHIA_LICENSE_ACTIVE was not reconciled"
 	grep -qx 'ALETHIA_EDITION=enterprise' "$dv/old.env" ||
 		bad "an env minted before the edition pin is still unpinned after env:up — #6158 unfixed"
+	grep -qx 'ALETHIA_CONNECTOR_PAIRING_ENABLED=true' "$dv/old.env" ||
+		bad "an env minted before auto-pairing was on still has it off after env:up"
 	# The original bytes are a PREFIX of the result: appended, never rewritten. The missing
 	# trailing newline must not glue the first new key onto the last old line.
 	head -c "$(wc -c <"$dv/old.orig")" "$dv/old.env" | cmp -s - "$dv/old.orig" ||
@@ -677,7 +682,7 @@ SH
 	*OLD[A-Z]*[0-9A-Z]* | *NEW[A-Z]*[0-9A-Z]*) bad "reconcile printed a VALUE: $out" ;;
 	esac
 	case "$out" in
-	*"added: ALETHIA_SANDBOX ALETHIA_LICENSE_ACTIVE ALETHIA_EDITION"*) ;;
+	*"added: ALETHIA_SANDBOX ALETHIA_LICENSE_ACTIVE ALETHIA_EDITION ALETHIA_CONNECTOR_PAIRING_ENABLED"*) ;;
 	*) bad "reconcile did not name the keys it added: $out" ;;
 	esac
 	# Idempotent: a second env:up adds nothing.
@@ -720,7 +725,8 @@ SH
 	for k in BETTER_AUTH_SECRET ALETHIA_OIDC_SIGNING_KEY ALETHIA_APP_DATABASE_URL ALETHIA_CRED_ENCRYPTION_KEY; do
 		case " $secrets" in *" $k "*) ;; *) bad "$k is not classified as a minted secret" ;; esac
 	done
-	for k in ALETHIA_SANDBOX ALETHIA_DEPLOYMENT_MODE ALETHIA_LICENSE_ACTIVE ALETHIA_RUNNER_OPERATOR ALETHIA_EDITION; do
+	for k in ALETHIA_SANDBOX ALETHIA_DEPLOYMENT_MODE ALETHIA_LICENSE_ACTIVE ALETHIA_RUNNER_OPERATOR ALETHIA_EDITION \
+		ALETHIA_CONNECTOR_PAIRING_ENABLED; do
 		case " $secrets" in *" $k "*) bad "$k is classified as a secret, so env:up would refuse it" ;; esac
 	done
 
@@ -740,7 +746,7 @@ ssh_box() { case "$1" in *env-registry.sh*) echo '{"stale":{},"fine":{},"gone":{
 env_dotenv_gaps
 SH
 	out="$(bash "$TMP/drive-gaps.sh" "$TMP/dotenv.sh" "$box" 2>&1)" || bad "env_dotenv_gaps failed: $out"
-	printf '%s\n' "$out" | grep -qx 'stale missing:ALETHIA_SANDBOX,ALETHIA_LICENSE_ACTIVE,ALETHIA_EDITION unset' ||
+	printf '%s\n' "$out" | grep -qx 'stale missing:ALETHIA_SANDBOX,ALETHIA_LICENSE_ACTIVE,ALETHIA_EDITION,ALETHIA_CONNECTOR_PAIRING_ENABLED unset' ||
 		bad "env:status does not flag an env missing ALETHIA_SANDBOX and its edition pin: $out"
 	printf '%s\n' "$out" | grep -qx 'fine ok enterprise' || bad "env:status flags a complete .env: $out"
 	printf '%s\n' "$out" | grep -qx 'pinned ok community' || bad "env:status misreads a quoted CRLF community pin: $out"
