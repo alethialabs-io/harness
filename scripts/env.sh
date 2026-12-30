@@ -1245,6 +1245,18 @@ push_tree() {
     --exclude='apps/*/.env.local'
     --exclude=/.pnpm-store --exclude=/.codex-run-base
   )
+  # The provider and brand icons each app serves from public/ are COPIES, made on the box by the
+  # app's `dev` script (scripts/sync-public-assets.mjs) from packages/assets/static, and gitignored.
+  # A de-hydrated worktree never runs that script, so it has none of them, and `--delete` removed
+  # the box's copies on every push: every cloud logo on the console then 404'd until the next
+  # `env:up`. The list is read from the source tree the script copies from, so a new asset folder
+  # is covered without anyone editing this line.
+  local asset
+  for asset in "$ROOT"/packages/assets/static/*/; do
+    [ -d "$asset" ] || continue
+    asset="${asset%/}"
+    excludes+=("--exclude=/apps/*/public/${asset##*/}/")
+  done
   local entry withheld=""
   # `--others --directory` (no --exclude-standard) lists untracked AND ignored paths, collapsing a
   # wholly-untracked directory to one `name/` line instead of walking it. `|| true`: no repo or no
