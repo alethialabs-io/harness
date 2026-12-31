@@ -44,9 +44,10 @@ shared by every instance, in the ledger `~/.alethia/spend-ledger.jsonl` (`pnpm s
 the window). Each priced action (a box bring-up, an e2e dispatch or rerun, a disposable hcloud
 create) is charged before it runs — even if it then never runs — and a ledger that cannot be read
 or written refuses the charge rather than skipping it. One that would cross the budget is refused —
-that is the only spend refusal, together with its **Hetzner sub-budget of EUR 18 (about USD 20) per
-rolling 7 days** (box bring-ups, disposable hcloud creates, selfhost-nightly, hetzner e2e-nightly
-legs and reruns; one EUR 15.50 Hetzner full bar fits a week). **AWS and Azure have no weekly budget**
+that is the only spend refusal, together with its **Hetzner sub-budget of EUR 40 per rolling 7
+days** (maintainer ruling 2026-12-31; it was EUR 18): box bring-ups, disposable hcloud creates,
+selfhost-nightly, hetzner e2e-nightly legs and reruns; at EUR 2.12 list price eighteen Hetzner full
+bars fit a week. **AWS and Azure have no weekly budget**
 (founder ruling 2026-12-20: over USD 1k of credits each): their e2e-nightly legs, one-click and
 stack-proof runs, reruns and aws/az creates are recorded at EUR 0 (C-CREDIT), and a mixed run is
 priced on its paid clouds only. GCP and Alibaba keep their prices until credits arrive. Production
@@ -168,7 +169,7 @@ same way.
 | `../harness/hooks/guard-runtime.sh` | PreToolUse · Bash | Blocks local dev servers and destructive resets |
 | `../harness/hooks/guard-compose.sh` | PreToolUse · Bash | Blocks a raw `docker compose` bring-up |
 | `../harness/hooks/guard-merge.sh` | PreToolUse · Bash | Public repo: `dev` is refused (Mergify merges it); a green promotion or release-please PR into `main` may merge with `--merge`; nothing else. Any other repo: a green, non-draft, non-conflicting PR may merge into any base with `--match-head-commit <head sha>`. `--admin` and an unresolvable repository are refused everywhere |
-| `../harness/hooks/guard-spend.sh` | PreToolUse · Bash | Prices each spend action into the ledger; refuses one that crosses EUR 80 per rolling 7 days, or EUR 18 of Hetzner within it; AWS/Azure are free (credits) |
+| `../harness/hooks/guard-spend.sh` | PreToolUse · Bash | Prices each spend action into the ledger; refuses one that crosses EUR 80 per rolling 7 days, or EUR 40 of Hetzner within it; AWS/Azure are free (credits) |
 | `../harness/hooks/guard-destroy.sh` | PreToolUse · Bash | Backs up what a destructive command would destroy, then allows; refuses only what it cannot back up |
 | `../harness/hooks/session-runtime.sh` | SessionStart | Runtime banner; warns when the harness you are running is stale |
 | `../harness/hooks/session-cleanup.sh` | SessionStart · SessionEnd | Fast-forwards the main checkout, sweeps landed worktrees and branches, prunes old `refs/safety/` snapshots |
