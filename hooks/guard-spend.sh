@@ -162,14 +162,15 @@
 #                      hetzner (the default provider). A rerun with no run id, or whose lookup fails,
 #                      is refused (R-RERUN).
 #
-# ── THE HETZNER SUB-BUDGET (maintainer ruling 2026-12-20) ──────────────────────────────────────
+# ── THE HETZNER SUB-BUDGET (maintainer rulings 2026-12-20 and 2026-12-31) ──────────────────────
 # Hetzner is real money, so it has its own cap INSIDE the EUR 80 envelope: HETZNER_WEEKLY_CAP_CENTS
-# (EUR 18, about USD 20) per rolling 7 days, summed over ledger lines attributed to Hetzner. A
+# (EUR 40 since the maintainer's ruling of 2026-12-31; it was EUR 18 from 2026-12-20) per rolling
+# 7 days, summed over ledger lines attributed to Hetzner. A
 # charge that would take that sum over the cap is refused (R-HETZNER), whatever the EUR 80 total.
 # Attributed to Hetzner: env:box (C-BOX), a disposable hcloud create (C-HCLOUD), selfhost-nightly
 # (C-SELFHOST, two hcloud VMs), an e2e-nightly with provider hetzner or no provider (C-NIGHTLY) and
 # the hetzner leg of a cli_demo_grid, and the hetzner Provision jobs of a nightly rerun. A Hetzner
-# full bar is priced 212 (2026-12-22, list prices; it was 1550), so eight fit in a week. New ledger lines carry a "provider" field (empty
+# full bar is priced 212 (2026-12-22, list prices; it was 1550), so eighteen fit in a week. New ledger lines carry a "provider" field (empty
 # when the charge is not attributed to one cloud); a line without the field (written before
 # 2026-12-20) is attributed from its rule: C-BOX, C-HCLOUD, C-SELFHOST and C-NIGHTLY count as
 # Hetzner (the nightly's provider was not recorded, and hetzner is its default), as does a C-RERUN
@@ -223,9 +224,10 @@ SPEND_WINDOW_SEC=604800
 # and AWS each hold more than USD 1k, so they have no weekly budget). Removing one puts its runs
 # back on the EUR budget.
 CREDIT_FUNDED_PROVIDERS="azure aws"
-# The Hetzner sub-budget (ruling 2026-12-20: under USD 20 a week on Hetzner). Cents per rolling 7
-# days, inside the EUR 80 envelope. A constant, like the budget: raising it is a reviewed PR.
-HETZNER_WEEKLY_CAP_CENTS=1800
+# The Hetzner sub-budget: EUR 40 a rolling week (maintainer ruling 2026-12-31, by form, raising the
+# EUR 18 of the 2026-12-20 ruling so real-data page looks and high-availability proof runs fit).
+# Cents per rolling 7 days, inside the EUR 80 envelope, which is unchanged. A constant, like the budget: raising it is a reviewed PR.
+HETZNER_WEEKLY_CAP_CENTS=4000
 
 is_credit() { case " $CREDIT_FUNDED_PROVIDERS " in *" $1 "*) [ -n "$1" ] ;; *) return 1 ;; esac; }
 
@@ -589,7 +591,7 @@ settle() {
 	if [ "$htotal" -gt 0 ] && [ "$hafter" -gt "$HETZNER_WEEKLY_CAP_CENTS" ]; then
 		rmdir "$lock" 2>/dev/null
 		refuse R-HETZNER "this command spends EUR $(eur "$htotal") on Hetzner:$desc" \
-			"Rolling 7-day Hetzner total EUR $(eur "$HETZNER_CENTS") + EUR $(eur "$htotal") = EUR $(eur "$hafter"), over the Hetzner cap of EUR $(eur "$HETZNER_WEEKLY_CAP_CENTS") (about USD 20; maintainer ruling 2026-12-20). A Hetzner full bar is priced EUR $(hz_nightly_cents heavy 0; eur "$HZ_CENTS") at list prices (EUR $(hz_nightly_cents heavy 1; eur "$HZ_CENTS") with a rider). AWS and Azure run on credits with no weekly cap: prove it there (-f provider=aws|azure), or wait for the oldest Hetzner charge to leave the window (pnpm spend:status)."
+			"Rolling 7-day Hetzner total EUR $(eur "$HETZNER_CENTS") + EUR $(eur "$htotal") = EUR $(eur "$hafter"), over the Hetzner cap of EUR $(eur "$HETZNER_WEEKLY_CAP_CENTS") (maintainer ruling 2026-12-31; it was EUR 18 before). A Hetzner full bar is priced EUR $(hz_nightly_cents heavy 0; eur "$HZ_CENTS") at list prices (EUR $(hz_nightly_cents heavy 1; eur "$HZ_CENTS") with a rider). AWS and Azure run on credits with no weekly cap: prove it there (-f provider=aws|azure), or wait for the oldest Hetzner charge to leave the window (pnpm spend:status)."
 	fi
 	if [ "$after" -gt "$budget" ]; then
 		rmdir "$lock" 2>/dev/null
@@ -1746,7 +1748,7 @@ STUB
 	c 7700 'gh workflow run browser-agent-acceptance.yml -f runs=11'
 	t block 'gh workflow run browser-agent-acceptance.yml -f runs=99' # EUR 693, over the EUR 80
 	# not Hetzner's: it is allowed with the Hetzner cap already full
-	printf '{"ts":%s,"cents":1800,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$(date +%s)" >"$ledger"
+	printf '{"ts":%s,"cents":4000,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$(date +%s)" >"$ledger"
 	run 'gh workflow run browser-agent-acceptance.yml'
 	[ "$RC" = 0 ] && grep -q '"rule":"C-BROWSER-AGENT".*"provider":""' "$ledger" && pass=$((pass + 1)) ||
 		bad "a browser-agent run is not counted against the Hetzner cap (rc=$RC): $(cat "$tmp/stderr")"
@@ -1934,9 +1936,9 @@ STUB
 	# a second heavy input: hetzner's leg is still the floor shape (at the rider bound), gcp 0.50 + 2 × 15
 	c 3118 'gh workflow run e2e-nightly.yml -f dimension=cli-demo -f cli_demo_grid=true -f fabric_demo=true'
 	# a Hetzner charge that crosses the cap is refused by the Hetzner cap, naming the sum
-	printf '{"ts":%s,"cents":1700,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$(date +%s)" >"$ledger"
+	printf '{"ts":%s,"cents":3900,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$(date +%s)" >"$ledger"
 	t block 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
-	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 17.00 + EUR 2.12 = EUR 19.12' "$tmp/stderr" && pass=$((pass + 1)) ||
+	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 39.00 + EUR 2.12 = EUR 41.12' "$tmp/stderr" && pass=$((pass + 1)) ||
 		bad "a hetzner charge over the Hetzner cap is refused by the Hetzner cap: $(cat "$tmp/stderr")"
 
 	# ── the budget: a rolling window, and only the window ──
@@ -1951,26 +1953,26 @@ STUB
 	[ "$RC" = 0 ] && pass=$((pass + 1)) || bad "exactly reaching the budget is allowed"
 	: >"$ledger"
 
-	# ── the Hetzner sub-budget: EUR 18 a rolling week, inside the EUR 80 (ruling 2026-12-20) ──
+	# ── the Hetzner sub-budget: EUR 40 a rolling week, inside the EUR 80 (ruling 2026-12-31) ──
 	now="$(date +%s)"
 	: >"$ledger"
 	run 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	[ "$RC" = 0 ] && jq -se 'length == 1 and .[0].provider == "hetzner" and .[0].cents == 212' "$ledger" >/dev/null 2>&1 &&
 		pass=$((pass + 1)) || bad "a hetzner full bar is allowed and its line carries provider=hetzner (rc=$RC): $(cat "$ledger")"
-	# at list prices EIGHT full bars fit in the EUR 18 (8 × 2.12 = 16.96), and the ninth does not
-	for _i in 2 3 4 5 6 7 8; do run 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'; done
-	[ "$RC" = 0 ] && [ "$(cents_in_ledger)" = 1696 ] && pass=$((pass + 1)) || bad "eight hetzner full bars fit the Hetzner cap (rc=$RC, ledger=$(cents_in_ledger)): $(cat "$tmp/stderr")"
+	# at list prices EIGHTEEN full bars fit in the EUR 40 (18 × 2.12 = 38.16), and the nineteenth does not
+	for _i in $(seq 2 18); do run 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'; done
+	[ "$RC" = 0 ] && [ "$(cents_in_ledger)" = 3816 ] && pass=$((pass + 1)) || bad "eighteen hetzner full bars fit the Hetzner cap (rc=$RC, ledger=$(cents_in_ledger)): $(cat "$tmp/stderr")"
 	t block 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
-	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 16.96 + EUR 2.12 = EUR 19.08, over the Hetzner cap of EUR 18.00' "$tmp/stderr" &&
-		pass=$((pass + 1)) || bad "a ninth hetzner full bar in 7 days is refused by the Hetzner cap: $(cat "$tmp/stderr")"
+	grep -q 'R-HETZNER' "$tmp/stderr" && grep -q 'EUR 38.16 + EUR 2.12 = EUR 40.28, over the Hetzner cap of EUR 40.00' "$tmp/stderr" &&
+		pass=$((pass + 1)) || bad "a nineteenth hetzner full bar in 7 days is refused by the Hetzner cap: $(cat "$tmp/stderr")"
 	t block 'gh workflow run e2e-nightly.yml -f full_bar=true' # no provider = hetzner
 	# the cap is Hetzner's alone: a gcp run and a credit-funded run in the same week are not refused by it
 	run 'gh workflow run e2e-nightly.yml -f provider=gcp -f full_bar=true'
 	[ "$RC" = 0 ] && pass=$((pass + 1)) || bad "a gcp full bar is not refused by the Hetzner cap: $(cat "$tmp/stderr")"
 	t allow 'gh workflow run e2e-nightly.yml -f provider=azure -f full_bar=true'
 	t allow 'gh workflow run e2e-nightly.yml -f provider=aws -f full_bar=true'
-	# the cap is the sum: 15.50 + 1 + 1 = 17.50 fits, the next box (18.50) does not
-	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$now" >"$ledger"
+	# the cap is the sum: 37.50 + 1 + 1 = 39.50 fits, the next box (40.50) does not
+	printf '{"ts":%s,"cents":3750,"rule":"C-NIGHTLY","action":"x","provider":"hetzner"}\n' "$now" >"$ledger"
 	run 'pnpm env:box'
 	[ "$RC" = 0 ] && pass=$((pass + 1)) || bad "a box inside the Hetzner cap is allowed"
 	run 'hcloud --context alethia-e2e server create --name x'
@@ -1981,7 +1983,7 @@ STUB
 	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"x","provider":"gcp"}\n{"ts":%s,"cents":1550,"rule":"C-BOX","action":"x","provider":""}\n' "$now" "$now" >"$ledger"
 	c 212 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	# a line from before the provider field is attributed from its rule: an old nightly counts as Hetzner
-	printf '{"ts":%s,"utc":"x","cents":1700,"eur":"17.00","rule":"C-NIGHTLY","action":"gh workflow run e2e-nightly.yml (floor + 1 heavy + 0 keyless × 1 provider(s): full_bar)"}\n' "$now" >"$ledger"
+	printf '{"ts":%s,"utc":"x","cents":3900,"eur":"39.00","rule":"C-NIGHTLY","action":"gh workflow run e2e-nightly.yml (floor + 1 heavy + 0 keyless × 1 provider(s): full_bar)"}\n' "$now" >"$ledger"
 	t block 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	grep -q 'R-HETZNER' "$tmp/stderr" && pass=$((pass + 1)) || bad "a legacy C-NIGHTLY line counts toward the Hetzner cap: $(cat "$tmp/stderr")"
 	# …and an old one-click line does not
@@ -2168,7 +2170,7 @@ pnpm env:box"
 	rp
 	[ "$(grep -c C-REPRICE "$ledger")" = 5 ] && grep -q '0 charge(s) re-priced' "$tmp/stdout" && pass=$((pass + 1)) ||
 		bad "a second reprice appends nothing: $(cat "$tmp/stdout")"
-	# and the guard reads the reconciled ledger: a hetzner full bar now fits (7.31 + 2.12 <= 18)
+	# and the guard reads the reconciled ledger: a hetzner full bar now fits (7.31 + 2.12 <= 40)
 	c 212 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	# a reconciliation line older than the window drops out with the charge it offsets
 	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","provider":"hetzner","action":"x"}\n{"ts":%s,"cents":-1338,"rule":"C-REPRICE","provider":"hetzner","ref":"x","action":"y"}\n' $((now - 8 * 86400)) $((now - 8 * 86400)) >"$ledger"
@@ -2328,7 +2330,7 @@ pnpm env:box"
 		bad "over the budget both copies refuse and charge nothing (rc=$RC cents=$(cents_in_ledger))"
 	# a copy that dedupes still enforces the Hetzner cap: the other copy (the app's older in-tree guard)
 	# may have appended a legacy line with no cap check
-	printf '{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","provider":"hetzner"}\n{"ts":%s,"cents":1550,"rule":"C-NIGHTLY","action":"x","tool_use":"toolu_legacy"}\n' "$now" "$now" >"$ledger"
+	printf '{"ts":%s,"cents":2050,"rule":"C-NIGHTLY","provider":"hetzner"}\n{"ts":%s,"cents":2050,"rule":"C-NIGHTLY","action":"x","tool_use":"toolu_legacy"}\n' "$now" "$now" >"$ledger"
 	: >"$tmp/stderr"
 	tu toolu_legacy 'gh workflow run e2e-nightly.yml -f provider=hetzner -f full_bar=true'
 	[ $? = 2 ] && grep -q 'R-HETZNER' "$tmp/stderr" && pass=$((pass + 1)) ||
