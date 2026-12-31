@@ -646,6 +646,47 @@ if [ -f ee/package.json ]; then
   }
 fi
 
+# ── The app role's password is the BOX's, not the env's ────────────────────────────
+#
+# THE FAILURE. Every env has its own database, but they share ONE Postgres server, and a
+# Postgres role is cluster-wide. The console's RLS connection signs in as `alethia_app`, and
+# `db:migrate` (apps/console/scripts/migrate.mjs) runs `ALTER ROLE alethia_app LOGIN PASSWORD
+# <ALETHIA_APP_DB_PASSWORD>` on every boot. env.sh mints that password PER ENV. So each boot
+# changed the role's password to its own, the env that booted last held the only valid one, and
+# every other env's RLS connection was refused: every read on it — the shell's project list,
+# job feed, support feed and bell among them — answered 500 on every page, while the reads on
+# the service connection (the org switcher, the setup guide) kept working and the pages rendered.
+# On 2026-12-31 it looked like "envs without Stripe keys 500": `env:set` had restarted the one
+# env with keys, which made it the last to set the password.
+#
+# So the password is generated ONCE per box, kept next to the env trees (push_tree rsyncs with
+# --delete, so a file inside an env dir would not survive a push), and written into this env's
+# .env before the migration sets it. Every env then sets the same password, and every env's URL
+# carries it. An env still running from before this change keeps its old URL until its next boot.
+APP_ROLE_PASSWORD_FILE=/opt/alethia/envs/.app-role-password
+if [ ! -s "$APP_ROLE_PASSWORD_FILE" ]; then
+  _pw_tmp="$(mktemp "$APP_ROLE_PASSWORD_FILE.XXXXXX")"
+  openssl rand -hex 16 >"$_pw_tmp"
+  # `mv -n` never replaces a file a concurrent boot created first; whichever landed is read below.
+  # Newer coreutils exit 1 when -n skips, which is the expected race outcome, not a failure.
+  mv -n "$_pw_tmp" "$APP_ROLE_PASSWORD_FILE" || true
+  rm -f "$_pw_tmp"
+fi
+APP_ROLE_PASSWORD="$(tr -d '[:space:]' <"$APP_ROLE_PASSWORD_FILE")"
+[ -n "$APP_ROLE_PASSWORD" ] || {
+  echo "✗ $APP_ROLE_PASSWORD_FILE is empty — delete it and boot again." >&2
+  exit 1
+}
+_env_tmp="$(mktemp "$REPO/.env.XXXXXX")"
+awk -v pw="$APP_ROLE_PASSWORD" '
+  /^ALETHIA_APP_DB_PASSWORD=/ { print "ALETHIA_APP_DB_PASSWORD=" pw; next }
+  /^ALETHIA_APP_DATABASE_URL=postgres:\/\/alethia_app:/ { sub(/alethia_app:[^@]*@/, "alethia_app:" pw "@"); print; next }
+  { print }
+' "$REPO/.env" >"$_env_tmp"
+chmod 600 "$_env_tmp"
+mv "$_env_tmp" "$REPO/.env"
+unset APP_ROLE_PASSWORD _env_tmp _pw_tmp
+
 # ── Schema ───────────────────────────────────────────────────────────────────────
 log "Migrating $DB"
 set -a
