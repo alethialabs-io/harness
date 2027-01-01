@@ -57,6 +57,7 @@
 #                      timeout-minutes, + IPs, LBs, the bucket, a snapshot allowance, × 1.2:
 #                        floor (no heavy input)            47    (68 with a rider: 350 min)
 #                        dimension=templates               97    (144 with a rider)
+#                        dimension=golden                  56    (81 with a rider; was 47, the floor)
 #                        fabric_demo (always a rider)     198
 #                        full_bar / maxconfig|addons|full 212    (319 with a rider)
 #                      Several heavy inputs on one hetzner leg are ONE cluster, priced once. Was a flat
@@ -323,6 +324,17 @@ selfhost_cents
 # hz_nightly_cents <shape> <rider 0|1> — sets HZ_CENTS for one hetzner Provision job of e2e-nightly.
 #   floor      1 control plane + 1 worker, cpx22 (infra/templates/project/hetzner/variables.tf), 1 LB
 #   templates  2 × cpx32 + a cpx32 control plane (test/e2e/fixtures/cluster_json.templates.hetzner.json), 1 LB
+#   golden     the floor's servers (e2e-nightly.yml gives `golden` no cluster_json of its own, so it
+#              builds the template shape: 1 control plane + 1 worker, cpx22), 2 LBs (the API's and the
+#              ingress LB behind https://web.<domain>), 100 GB volumes (the golden app's in-cluster
+#              Postgres, Redis and registry PVCs). Its bucket is the Object Storage base every leg
+#              already carries; its DNS zone is hcloud metadata (free, as under C-HCLOUD). `golden`
+#              is not a rider, so 230 min (350 when a rider input or standing variable is on) — the
+#              job's timeout bound, not the ~60–90 min the run is expected to take.
+#              230 min: (2×312 + 3×8 IPv4 + 2×(112+8) LB + 104 bucket + 79 volumes) = 1071 e4/h;
+#              1071 × 230/60 = 4105 + 500 snapshot = 4605 e4; × 1.2 = 5526 → 56 cents.
+#              350 min: 1071 × 350/60 = 6247 + 500 = 6747 e4; × 1.2 = 8096.4 → 81 cents.
+#              (apps alethialabs PR #10779; the floor it fell back to before was 47 / 68.)
 #   demo       3 × cpx32 + a cpx32 control plane (cluster_json.demo.hetzner.json), 2 LBs, 100 GB volumes
 #   heavy      6 × cpx32 + a cpx32 control plane (cluster_json.heavy.hetzner.json; maxconfig.go sizes the
 #              control plane to the worker type), 2 LBs, 100 GB volumes
@@ -334,6 +346,7 @@ hz_nightly_cents() {
 	heavy) hz_cents 7 569 "$min" 2 "$HZ_E4_VOL100" ;;
 	demo) hz_cents 4 569 "$min" 2 "$HZ_E4_VOL100" ;;
 	templates) hz_cents 3 569 "$min" 1 0 ;;
+	golden) hz_cents 2 312 "$min" 2 "$HZ_E4_VOL100" ;;
 	*) hz_cents 2 312 "$min" 1 0 ;;
 	esac
 }
@@ -911,6 +924,12 @@ rule_workflow() {
 			;;
 		dimension=templates)
 			case "$shape" in floor) shape=templates ;; esac
+			;;
+		dimension=golden)
+			# its own hetzner shape (hz_nightly_cents golden); not heavy and not a rider. Off hetzner
+			# it changes nothing: aws/azure stay C-CREDIT, and any other cloud (gcp, which the app's
+			# golden preflight refuses) keeps the 50-cent no-heavy-input price.
+			case "$shape" in floor) shape=golden ;; esac
 			;;
 		cli_demo_grid=true)
 			heavy=$((heavy + 1))
@@ -1726,6 +1745,16 @@ STUB
 	c 198 'gh workflow run e2e-nightly.yml -f fabric_demo=true' # demo shape, rider bound
 	c 97 'gh workflow run e2e-nightly.yml -f dimension=templates'
 	c 144 'gh workflow run e2e-nightly.yml -f dimension=templates -f keyless_db=postgres'
+	# golden (app #10779): its own hetzner shape — floor servers, 2 LBs, 100 GB volumes (was the 47 floor)
+	c 56 'gh workflow run e2e-nightly.yml -f dimension=golden'
+	c 56 'gh workflow run e2e-nightly.yml --ref dev -f provider=hetzner -f dimension=golden'
+	c 81 'gh workflow run e2e-nightly.yml -f provider=hetzner -f dimension=golden -f keyless_db=postgres' # rider bound
+	c 212 'gh workflow run e2e-nightly.yml -f dimension=golden -f full_bar=true' # a heavy input still takes the heavy shape
+	c 0 'gh workflow run e2e-nightly.yml -f provider=aws -f dimension=golden' # C-CREDIT
+	c 0 'gh workflow run e2e-nightly.yml -f provider=azure -f dimension=golden' # C-CREDIT
+	# gcp: the app's golden preflight refuses it before anything is built, but the guard cannot see
+	# that; it is priced as any no-heavy-input gcp dispatch today, the 50-cent managed-cloud floor.
+	c 50 'gh workflow run e2e-nightly.yml -f provider=gcp -f dimension=golden'
 	c 319 'gh workflow run e2e-nightly.yml -f full_bar=true -f fabric_demo=true -f secrets_xacct=true' # ONE heavy cluster, rider bound
 	c 68 'gh workflow run e2e-nightly.yml -f secrets_xacct=true'
 	# two heavy inputs on one provider: 0.50 + 2 × 15 = 30.50 — each input is priced, not just the first
